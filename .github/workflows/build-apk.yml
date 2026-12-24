@@ -16,28 +16,63 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Android SDK and accept licenses
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK components (best effort)
+      - name: Configure Android SDK and accept licenses
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "build-tools;36.0.0" > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-37" > /dev/null 2>&1 || sdkmanager "platforms;android-36" > /dev/null 2>&1 || true
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$SDK_ROOT/tools/bin/sdkmanager" \
+            "$(command -v sdkmanager 2>/dev/null || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found in $SDK_ROOT"
+            ls -la "$SDK_ROOT" || true
+            exit 1
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "build-tools;36.0.0" || true
+          "$SDKMANAGER" --install "build-tools;37.0.0" || true
+          "$SDKMANAGER" --install "platforms;android-37.0" || \
+            "$SDKMANAGER" --install --channel=1 "platforms;android-37.0" || \
+            "$SDKMANAGER" --install --channel=2 "platforms;android-37.0" || \
+            "$SDKMANAGER" --install "platforms;android-37" || true
+
+          echo "Installed platforms:"
+          ls -la "$SDK_ROOT/platforms" || true
+          echo "Installed build-tools:"
+          ls -la "$SDK_ROOT/build-tools" || true
 
       - name: Prepare debug signing keystore
         run: |
           if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            if keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+              echo "Restored debug.keystore from debug.keystore.base64"
+            else
+              echo "Decoded keystore invalid; generating fresh debug.keystore"
+              rm -f debug.keystore
+            fi
+          fi
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -noprompt \
               -keystore debug.keystore \
               -storepass android \
               -alias androiddebugkey \
@@ -46,22 +81,21 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated temporary debug.keystore"
+            echo "Generated fresh debug.keystore"
           fi
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
 
       - name: Build Debug APK
         run: |
+          java -version
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
           else
-            gradle :app:assembleDebug --no-daemon
+            echo "ERROR: ./gradlew not found in repository root"
+            ls -la
+            exit 1
           fi
+          ls -lh app/build/outputs/apk/debug/
           cp app/build/outputs/apk/debug/app-debug.apk Safa-Browser.apk
           ls -lh Safa-Browser.apk
 
@@ -71,9 +105,11 @@ jobs:
           name: Safa-Browser-APK
           path: Safa-Browser.apk
           retention-days: 30
+          if-no-files-found: error
 
       - name: Publish APK to GitHub Releases
         if: github.event_name != 'pull_request'
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -82,4 +118,4 @@ jobs:
             Direct APK download for **Safa Browser (صفا براؤزر)**.
             Download `Safa-Browser.apk` below and install it on your Android phone.
           files: Safa-Browser.apk
-          make_latest: true
+          make_latest: "true"
