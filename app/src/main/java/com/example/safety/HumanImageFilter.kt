@@ -255,8 +255,11 @@ class HumanImageFilter(context: Context) {
         override fun sizeOf(key: String, value: CachedImage): Int = value.bytes.size
     }
 
-    // Limit simultaneous network fetches + ML Kit scans to avoid OOM or thread starvation
-    private val scanSemaphore = Semaphore(5)
+    // Short cooldown cache for failed/timed-out image URLs so scrolling doesn't choke WebView IO threads
+    private val recentFailureCache = LruCache<String, Long>(200)
+
+    // Limit simultaneous network fetches + ML Kit scans so WebView's IO threads stay free for page APIs
+    private val scanSemaphore = Semaphore(3)
 
     fun fetchAndFilterImage(
         rawUrl: String,
@@ -269,7 +272,7 @@ class HumanImageFilter(context: Context) {
             return blockedResult()
         }
 
-        // Fast path: check cached verdict and safe bytes
+        // Fast path: check cached verdict, safe bytes, and recent failure cooldown
         val cachedVerdict = verdictCache.get(url)
         if (cachedVerdict == true) {
             return blockedResult()
@@ -280,9 +283,13 @@ class HumanImageFilter(context: Context) {
                 return allowedResult(cachedImage.mimeType, cachedImage.bytes)
             }
         }
+        val lastFailMs = recentFailureCache.get(url)
+        if (lastFailMs != null && (System.currentTimeMillis() - lastFailMs) < FAILURE_COOLDOWN_MS) {
+            return blockedResult()
+        }
 
         val acquired = try {
-            scanSemaphore.tryAcquire(10, TimeUnit.SECONDS)
+            scanSemaphore.tryAcquire(SEMAPHORE_WAIT_MS, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             false
@@ -295,7 +302,10 @@ class HumanImageFilter(context: Context) {
             if (closed.get()) return blockedResult()
 
             val downloaded = downloadImageFollowingSafeRedirects(url, requestHeaders, userAgent)
-                ?: return blockedResult()
+            if (downloaded == null) {
+                recentFailureCache.put(url, System.currentTimeMillis())
+                return blockedResult()
+            }
 
             val mimeType = downloaded.mimeType
             val bytes = downloaded.bytes
@@ -386,6 +396,7 @@ class HumanImageFilter(context: Context) {
     }
 
     /**
+     * Runs face detection and image labeling concurrently with a single bounded timeout.
      * Returns true if a human face or human label is detected, false if verified safe,
      * or null if scanning errored/timed out (caller MUST fail closed).
      */
@@ -397,17 +408,25 @@ class HumanImageFilter(context: Context) {
             val faceTask = faceDetector.process(inputImage)
             val labelTask = imageLabeler.process(inputImage)
 
-            val faces = Tasks.await(faceTask, ML_KIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            if (!faces.isNullOrEmpty()) {
+            Tasks.await(
+                Tasks.whenAllComplete(faceTask, labelTask),
+                ML_KIT_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS
+            )
+
+            if (faceTask.isSuccessful && !faceTask.result.isNullOrEmpty()) {
                 return true
             }
 
-            val labels = Tasks.await(labelTask, ML_KIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            if (labels != null) {
-                val pairs = labels.map { it.text to it.confidence }
+            if (labelTask.isSuccessful && labelTask.result != null) {
+                val pairs = labelTask.result.map { it.text to it.confidence }
                 if (HumanImageClassifier.isHumanLabelMatch(pairs)) {
                     return true
                 }
+            }
+
+            if (!faceTask.isSuccessful || !labelTask.isSuccessful) {
+                return null
             }
             false
         } catch (_: Exception) {
@@ -448,6 +467,17 @@ class HumanImageFilter(context: Context) {
                     if (!referer.isNullOrBlank()) {
                         setRequestProperty("Referer", referer)
                     }
+                    requestHeaders.entries.forEach { (key, value) ->
+                        if (key.equals("Origin", ignoreCase = true) ||
+                            key.equals("Sec-Fetch-Site", ignoreCase = true) ||
+                            key.equals("Sec-Fetch-Dest", ignoreCase = true) ||
+                            key.equals("Sec-Fetch-Mode", ignoreCase = true)
+                        ) {
+                            if (value.isNotBlank()) {
+                                setRequestProperty(key, value)
+                            }
+                        }
+                    }
                     val cookies = try {
                         CookieManager.getInstance().getCookie(currentUrl)
                     } catch (_: Exception) {
@@ -470,7 +500,13 @@ class HumanImageFilter(context: Context) {
                     continue
                 }
 
-                if (code != HttpURLConnection.HTTP_OK) return null
+                if (code != HttpURLConnection.HTTP_OK) {
+                    try {
+                        connection.errorStream?.close()
+                    } catch (_: Exception) {
+                    }
+                    return null
+                }
 
                 val contentTypeRaw = connection.contentType.orEmpty()
                 val mimeType = contentTypeRaw
@@ -581,6 +617,7 @@ class HumanImageFilter(context: Context) {
                 }
             }
             safeBytesCache.evictAll()
+            recentFailureCache.evictAll()
         }
     }
 
@@ -589,9 +626,11 @@ class HumanImageFilter(context: Context) {
         private const val MAX_SVG_BYTES = 256 * 1024 // 256 KB
         private const val MAX_SAFE_CACHE_BYTES = 12 * 1024 * 1024 // 12 MB
         private const val MAX_SINGLE_CACHED_IMAGE_BYTES = 1 * 1024 * 1024 // 1 MB
-        private const val CONNECT_TIMEOUT_MS = 5000
-        private const val READ_TIMEOUT_MS = 6000
-        private const val ML_KIT_TIMEOUT_SECONDS = 5L
+        private const val CONNECT_TIMEOUT_MS = 2500
+        private const val READ_TIMEOUT_MS = 3000
+        private const val SEMAPHORE_WAIT_MS = 1500L
+        private const val FAILURE_COOLDOWN_MS = 15_000L
+        private const val ML_KIT_TIMEOUT_SECONDS = 3L
         private const val MAX_REDIRECTS = 5
     }
 }

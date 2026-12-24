@@ -15,14 +15,14 @@ object MediaBlockerScripts {
             "display: none !important; visibility: hidden !important; " +
             "width: 0 !important; height: 0 !important; " +
             "max-width: 0 !important; max-height: 0 !important; " +
-            "opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; } " +
-            "html, body { overflow: auto !important; pointer-events: auto !important; }"
+            "opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; }"
 
     /**
      * Injects permanent video/audio hiding stylesheet, blocks media playback,
      * blocks large unscreened inline data:image/ URIs (which bypass shouldInterceptRequest),
-     * hides SVGs containing embedded raster photos, hides visual search tabs, and removes
-     * cookie/consent overlays safely while allowing ML Kit-verified non-human photos to render.
+     * hides SVGs containing embedded raster photos, hides visual search tabs, and hides
+     * cookie/consent overlays safely WITHOUT breaking SPA infinite scroll (Facebook, etc.)
+     * or forcing synchronous layout reflows.
      */
     val INJECT_MEDIA_BLOCKER_JS: String = """
         (function() {
@@ -100,7 +100,8 @@ object MediaBlockerScripts {
                       src.indexOf('twitch') !== -1 || src.indexOf('snapchat') !== -1 ||
                       src.indexOf('consent.google.com') !== -1) {
                     el.removeAttribute('src');
-                    el.remove();
+                    el.style.setProperty('display', 'none', 'important');
+                    el.style.setProperty('visibility', 'hidden', 'important');
                   }
                 } catch (e) {}
               }
@@ -114,6 +115,21 @@ object MediaBlockerScripts {
                   }
                 }
               } catch (e) {}
+            }
+
+            var MEDIA_SELECTOR = 'img, video, source, audio, svg, object, embed, iframe, [style*="data:image/"]';
+
+            function cleanSubtree(root) {
+              if (!root || root.nodeType !== 1) return;
+              if (root.matches && root.matches(MEDIA_SELECTOR)) {
+                stripMediaElement(root);
+              }
+              if (root.querySelectorAll) {
+                var nodes = root.querySelectorAll(MEDIA_SELECTOR);
+                for (var i = 0; i < nodes.length; i++) {
+                  stripMediaElement(nodes[i]);
+                }
+              }
             }
 
             var HIDE_TAB_LABELS = [
@@ -136,7 +152,7 @@ object MediaBlockerScripts {
                   var node = links[i];
                   if (node.style && node.style.display === 'none') continue;
                   var href = ((node.getAttribute && node.getAttribute('href')) || '').toLowerCase();
-                  var text = (node.innerText || node.textContent || '').trim().toLowerCase();
+                  var text = (node.textContent || '').trim().toLowerCase();
                   var matchesUrl = href.indexOf('tbm=isch') !== -1 ||
                                    href.indexOf('udm=2') !== -1 ||
                                    href.indexOf('tbm=vid') !== -1 ||
@@ -173,29 +189,35 @@ object MediaBlockerScripts {
 
             function cleanPopups() {
               try {
-                // Never wipe main page content on standalone consent endpoints
+                // Skip standalone consent pages and React-heavy Facebook UIs so dialogs/feed scrolling never break
                 var host = (window.location.hostname || '').toLowerCase();
-                if (host.indexOf('consent.google.com') !== -1) return;
+                if (host.indexOf('consent.google.com') !== -1 || host.indexOf('facebook.com') !== -1) {
+                  return;
+                }
 
-                var bodyLen = (document.body && document.body.innerText) ? document.body.innerText.length : 0;
-                var removedAny = false;
+                // Use textContent (no synchronous layout reflow, unlike innerText)
+                var bodyLen = (document.body && document.body.textContent) ? document.body.textContent.length : 0;
+                var hiddenAny = false;
                 for (var s = 0; s < POPUP_SELECTORS.length; s++) {
                   var nodes = document.querySelectorAll(POPUP_SELECTORS[s]);
                   for (var i = 0; i < nodes.length; i++) {
                     var el = nodes[i];
+                    if (el.getAttribute && el.getAttribute('data-safa-checked') === '1') continue;
                     var tag = (el.tagName || '').toLowerCase();
                     if (tag === 'html' || tag === 'body' || tag === 'main' || tag === 'article') continue;
+                    if (el.setAttribute) el.setAttribute('data-safa-checked', '1');
                     if (tag === 'iframe') {
-                      el.remove();
-                      removedAny = true;
+                      el.style.setProperty('display', 'none', 'important');
+                      el.style.setProperty('pointer-events', 'none', 'important');
+                      hiddenAny = true;
                       continue;
                     }
-                    // Never delete login/sign-in forms, verification modals, or any interactive input
+                    // Never touch login/sign-in forms, verification modals, or any interactive input
                     if (el.querySelector && el.querySelector('form, input, textarea, select, [type="password"], [type="email"], [name="email"], [name="pass"], [name="login"]')) {
                       continue;
                     }
-                    var txt = (el.innerText || el.textContent || '').toLowerCase();
-                    // Safety guard: never remove a container that holds the bulk of the page text
+                    var txt = (el.textContent || '').toLowerCase();
+                    // Safety guard: never hide a container holding the bulk of the page text
                     if (txt.length === 0 || txt.length > 2600) continue;
                     if (bodyLen > 0 && txt.length > bodyLen * 0.75) continue;
 
@@ -207,19 +229,21 @@ object MediaBlockerScripts {
                       }
                     }
                     if (matched) {
-                      el.remove();
-                      removedAny = true;
+                      // Hide instead of calling .remove() so SPA frameworks (React/etc.) never throw DOM mismatch errors
+                      el.style.setProperty('display', 'none', 'important');
+                      el.style.setProperty('visibility', 'hidden', 'important');
+                      el.style.setProperty('pointer-events', 'none', 'important');
+                      hiddenAny = true;
                     }
                   }
                 }
-                if (removedAny) {
-                  if (document.documentElement) {
-                    document.documentElement.style.setProperty('overflow', 'auto', 'important');
-                    document.documentElement.style.setProperty('pointer-events', 'auto', 'important');
+                if (hiddenAny) {
+                  // Only clear explicit scroll locks — never force overflow:auto on both html & body
+                  if (document.documentElement && document.documentElement.style.overflow === 'hidden') {
+                    document.documentElement.style.overflow = '';
                   }
-                  if (document.body) {
-                    document.body.style.setProperty('overflow', 'auto', 'important');
-                    document.body.style.setProperty('pointer-events', 'auto', 'important');
+                  if (document.body && document.body.style.overflow === 'hidden') {
+                    document.body.style.overflow = '';
                   }
                 }
               } catch (e) {}
@@ -252,33 +276,41 @@ object MediaBlockerScripts {
               if (window.__safaCleaning) return;
               window.__safaCleaning = true;
               try {
-                if (window.__safaObserver) window.__safaObserver.disconnect();
                 ensureStyle();
-                // Always hide media permanently via CSS; skip destructive attribute stripping
-                // during active password/auth flows so login scripts & bot checks do not fail
+                if (!isAuthPage() && document.documentElement) {
+                  cleanSubtree(document.documentElement);
+                }
+                hideSearchMediaTabs();
+                cleanPopups();
+              } catch (e) {
+              } finally {
+                window.__safaCleaning = false;
+              }
+            }
+
+            function flushPendingNodes() {
+              if (window.__safaCleaning) return;
+              var queue = window.__safaPendingNodes || [];
+              window.__safaPendingNodes = [];
+              if (queue.length === 0) return;
+              window.__safaCleaning = true;
+              try {
+                ensureStyle();
                 if (!isAuthPage()) {
-                  var nodes = document.querySelectorAll('img, video, source, audio, svg, object, embed, iframe, [style*="data:image/"]');
-                  for (var i = 0; i < nodes.length; i++) {
-                    stripMediaElement(nodes[i]);
+                  var limit = Math.min(queue.length, 150);
+                  for (var i = 0; i < limit; i++) {
+                    cleanSubtree(queue[i]);
                   }
                 }
                 hideSearchMediaTabs();
                 cleanPopups();
               } catch (e) {
               } finally {
-                if (window.__safaObserver && document.documentElement) {
-                  try {
-                    window.__safaObserver.observe(document.documentElement, {
-                      childList: true,
-                      subtree: true
-                    });
-                  } catch (e) {}
-                }
                 window.__safaCleaning = false;
               }
             }
 
-            // Block programmatic video/audio playback
+            // Block programmatic video/audio playback permanently
             if (!window.__safaPlayBlocked && window.HTMLMediaElement && HTMLMediaElement.prototype) {
               window.__safaPlayBlocked = true;
               HTMLMediaElement.prototype.play = function() {
@@ -287,18 +319,37 @@ object MediaBlockerScripts {
               };
             }
 
-            runFullClean();
+            // Only run initial full clean once per document lifecycle
+            if (!window.__safaInitialCleanDone || document.readyState === 'complete') {
+              window.__safaInitialCleanDone = true;
+              runFullClean();
+            } else {
+              ensureStyle();
+            }
 
-            // Single debounced childList observer — disconnects during cleanup to prevent infinite loops
+            // Incremental debounced childList observer: scans ONLY newly added DOM nodes
+            // so infinite scroll (e.g. Facebook feed) stays fast and responsive
             if (!window.__safaObserverInstalled && typeof MutationObserver !== 'undefined') {
               window.__safaObserverInstalled = true;
+              window.__safaPendingNodes = [];
               window.__safaCleanTimer = null;
-              window.__safaObserver = new MutationObserver(function() {
-                if (window.__safaCleanTimer) return;
-                window.__safaCleanTimer = setTimeout(function() {
-                  window.__safaCleanTimer = null;
-                  runFullClean();
-                }, 180);
+              window.__safaObserver = new MutationObserver(function(mutations) {
+                if (window.__safaCleaning) return;
+                for (var m = 0; m < mutations.length; m++) {
+                  var added = mutations[m].addedNodes;
+                  if (!added) continue;
+                  for (var n = 0; n < added.length; n++) {
+                    if (added[n] && added[n].nodeType === 1) {
+                      window.__safaPendingNodes.push(added[n]);
+                    }
+                  }
+                }
+                if (window.__safaPendingNodes.length > 0 && !window.__safaCleanTimer) {
+                  window.__safaCleanTimer = setTimeout(function() {
+                    window.__safaCleanTimer = null;
+                    flushPendingNodes();
+                  }, 320);
+                }
               });
               if (document.documentElement) {
                 window.__safaObserver.observe(document.documentElement, {

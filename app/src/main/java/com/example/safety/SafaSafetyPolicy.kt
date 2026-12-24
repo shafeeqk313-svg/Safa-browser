@@ -343,15 +343,22 @@ object SafaSafetyPolicy {
         }
         val path = (parsedUri?.path ?: lower.substringBefore('?').substringBefore('#'))
 
-        // Never intercept CSS/JS/font bundles or tiny .ico favicons
+        // Never intercept CSS/JS/font/JSON bundles or tiny .ico favicons
         if (path.endsWith(".css") ||
             path.endsWith(".js") ||
             path.endsWith(".mjs") ||
+            path.endsWith(".json") ||
+            path.endsWith(".map") ||
             path.endsWith(".woff") ||
             path.endsWith(".woff2") ||
             path.endsWith(".ttf") ||
             path.endsWith(".ico")
         ) {
+            return false
+        }
+
+        // Never intercept SPA pagination/GraphQL/beacon endpoints as images
+        if (path.contains("/graphql") || path.contains("/ajax/bz") || path.contains("/a/bz")) {
             return false
         }
 

@@ -198,6 +198,9 @@ class SafaSafetyPolicyTest {
         assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/r/login.js"))
         assertFalse(SafaSafetyPolicy.shouldBlockRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/l/0,cross/styles.css"))
         assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/l/0,cross/styles.css"))
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/r/manifest.json"))
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://www.facebook.com/api/graphql/?doc_id=123"))
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://m.facebook.com/ajax/bz"))
         assertFalse(
             SafaSafetyPolicy.shouldBlockRequest(
                 url = "https://m.facebook.com/login/device-based/regular/login/",

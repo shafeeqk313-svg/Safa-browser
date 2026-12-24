@@ -60,33 +60,24 @@ jobs:
           echo "Installed build-tools:"
           ls -la "$SDK_ROOT/build-tools" || true
 
-      - name: Prepare debug signing keystore
+      - name: Prepare consistent signing keystore
         run: |
-          if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
-            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
-            if keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
-              echo "Restored debug.keystore from debug.keystore.base64"
-            else
-              echo "Decoded keystore invalid; generating fresh debug.keystore"
-              rm -f debug.keystore
-            fi
+          if [ ! -f debug.keystore.base64 ] || [ ! -s debug.keystore.base64 ]; then
+            echo "ERROR: debug.keystore.base64 is missing or empty."
+            echo "Refusing to generate a random key because a different key prevents in-place APK updates."
+            exit 1
           fi
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fresh debug.keystore"
-          fi
+          tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android > /dev/null
+          echo "Restored consistent debug.keystore:"
+          keytool -list -keystore debug.keystore -storepass android | grep -E "Alias|SHA-256" || true
 
       - name: Build Debug APK
         run: |
           java -version
+          export APP_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          export APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          echo "Building Safa Browser versionCode=${APP_VERSION_CODE}, versionName=${APP_VERSION_NAME}"
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
             ./gradlew :app:assembleDebug --no-daemon --stacktrace
