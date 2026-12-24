@@ -1,6 +1,8 @@
 package com.example
 
+import com.example.browser.ViewportUrlAdapter
 import com.example.safety.BlockedPageHtml
+import com.example.safety.HumanImageClassifier
 import com.example.safety.SafaSafetyPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,38 +49,58 @@ class SafaSafetyPolicyTest {
         allowed.forEach { url ->
             assertFalse("Should NOT block educational site $url", SafaSafetyPolicy.isBlockedDomain(url))
             assertFalse("Should NOT block HTML request $url", SafaSafetyPolicy.shouldBlockRequest(url, "text/html"))
+            assertFalse("Should NOT scan main-frame HTML $url", SafaSafetyPolicy.shouldScanImageRequest(url, "text/html", "GET", true))
         }
     }
 
     @Test
-    fun blocksAllRequiredMediaExtensions() {
-        val extensions = listOf(
-            ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".avif", ".bmp", ".ico", ".heic",
-            ".mp4", ".webm", ".m3u8", ".ts", ".mov", ".avi", ".mkv", ".flv", ".ogg"
+    fun permanentlyBlocksAllVideoAndAudioExtensions() {
+        val videoExtensions = listOf(
+            ".mp4", ".webm", ".m3u8", ".ts", ".m4s", ".mov", ".avi", ".mkv", ".flv",
+            ".ogg", ".ogv", ".mpeg", ".mpg", ".3gp", ".mp3", ".wav", ".aac", ".m4a"
         )
-        extensions.forEach { ext ->
+        videoExtensions.forEach { ext ->
             val url = "https://example.org/assets/sample$ext?v=1"
-            assertTrue("Expected extension $ext to be blocked", SafaSafetyPolicy.shouldBlockRequest(url))
+            assertTrue("Expected video/audio extension $ext to be permanently blocked", SafaSafetyPolicy.shouldBlockRequest(url))
         }
     }
 
     @Test
-    fun blocksAllRequiredMediaCdnHosts() {
-        val hosts = listOf(
+    fun routesStaticImageExtensionsToMlKitScan() {
+        val imageExtensions = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".heic", ".heif")
+        imageExtensions.forEach { ext ->
+            val url = "https://example.org/assets/photo$ext?v=1"
+            assertFalse("Static image $ext should be scanned rather than blindly blocked", SafaSafetyPolicy.shouldBlockRequest(url))
+            assertTrue("Static image $ext MUST route to ML Kit scan", SafaSafetyPolicy.shouldScanImageRequest(url))
+        }
+        // Tiny favicon allowed without heavy scan
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://example.org/favicon.ico"))
+    }
+
+    @Test
+    fun permanentlyBlocksVideoHostsAndScansImageCdnHosts() {
+        val videoHosts = listOf(
             "https://rr1---sn.googlevideo.com/videoplayback",
-            "https://i.ytimg.com/vi/abc/hqdefault.jpg",
-            "https://scontent.cdninstagram.com/v/t51",
-            "https://video.xx.fbcdn.net/chunk",
             "https://v16.tiktokcdn.com/stream",
-            "https://pbs.twimg.com/media/123",
             "https://video.twimg.com/ext_tw_video/123",
-            "https://i.redd.it/photo",
             "https://v.redd.it/clip",
-            "https://static.licdn.com/aero-v1/sc",
-            "https://i.pinimg.com/originals/a/b/c"
+            "https://vod.vimeocdn.com/file",
+            "https://video.xx.fbcdn.net/chunk"
         )
-        hosts.forEach { url ->
-            assertTrue("Expected CDN host blocked for $url", SafaSafetyPolicy.shouldBlockRequest(url))
+        videoHosts.forEach { url ->
+            assertTrue("Expected video CDN host blocked for $url", SafaSafetyPolicy.shouldBlockRequest(url))
+        }
+
+        val imageHosts = listOf(
+            "https://pbs.twimg.com/media/123",
+            "https://i.redd.it/photo",
+            "https://static.licdn.com/aero-v1/sc",
+            "https://i.pinimg.com/originals/a/b/c",
+            "https://scontent.flhe3-1.fna.fbcdn.net/v/t39.30808-6/123"
+        )
+        imageHosts.forEach { url ->
+            assertFalse("Static image host should be screened, not blindly dropped: $url", SafaSafetyPolicy.shouldBlockRequest(url))
+            assertTrue("Static image host MUST route to ML Kit scan: $url", SafaSafetyPolicy.shouldScanImageRequest(url))
         }
     }
 
@@ -95,7 +117,6 @@ class SafaSafetyPolicyTest {
             "https://www.google.com/search?q=flowers&safe=active&udm=14&hl=en&lr=lang_en%7Clang_ur",
             redirectedGoogleImages
         )
-        // Loop guard: calling again on the already-clean target MUST return null!
         assertNull(SafaSafetyPolicy.redirectSearchMediaToTextOnly(redirectedGoogleImages!!))
 
         assertEquals(
@@ -128,7 +149,6 @@ class SafaSafetyPolicyTest {
             SafaSafetyPolicy.redirectSearchMediaToTextOnly(consentUrl)
         )
 
-        // German Wikipedia redirects cleanly to English Wikipedia; Urdu & English stay untouched
         assertEquals(
             "https://en.m.wikipedia.org/wiki/Physik",
             SafaSafetyPolicy.redirectSearchMediaToTextOnly("https://de.wikipedia.org/wiki/Physik")
@@ -161,19 +181,23 @@ class SafaSafetyPolicyTest {
     }
 
     @Test
-    fun blocksDataImageUrisAndImageAcceptHeaders() {
-        assertTrue(SafaSafetyPolicy.shouldBlockRequest("data:image/png;base64,iVBORw0KGgo="))
+    fun blocksDataVideoAndLargeInlineDataImagesAndRoutesImageAcceptHeader() {
         assertTrue(SafaSafetyPolicy.shouldBlockRequest("data:video/mp4;base64,AAAA"))
-        assertTrue(SafaSafetyPolicy.shouldBlockRequest("https://example.org/dynamic", "image/webp,image/*,*/*;q=0.8"))
-        assertFalse(SafaSafetyPolicy.shouldBlockRequest("https://example.org/article", "text/html,application/xhtml+xml"))
+        assertTrue(SafaSafetyPolicy.shouldBlockRequest("data:audio/mpeg;base64,AAAA"))
+        val largeDataImage = "data:image/png;base64," + "A".repeat(600)
+        assertTrue(SafaSafetyPolicy.shouldBlockRequest(largeDataImage))
+        assertTrue(SafaSafetyPolicy.shouldScanImageRequest("https://example.org/dynamic", "image/webp,image/*,*/*;q=0.8"))
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://example.org/article", "text/html,application/xhtml+xml"))
     }
 
     @Test
-    fun allowsFacebookLoginAssetsWhileBlockingFacebookMedia() {
+    fun allowsFacebookLoginAssetsBlocksFacebookVideosAndScansFacebookPhotos() {
         assertFalse(SafaSafetyPolicy.isBlockedDomain("https://www.facebook.com/login/"))
         assertFalse(SafaSafetyPolicy.isBlockedDomain("https://m.facebook.com/"))
         assertFalse(SafaSafetyPolicy.shouldBlockRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/r/login.js"))
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/r/login.js"))
         assertFalse(SafaSafetyPolicy.shouldBlockRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/l/0,cross/styles.css"))
+        assertFalse(SafaSafetyPolicy.shouldScanImageRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/l/0,cross/styles.css"))
         assertFalse(
             SafaSafetyPolicy.shouldBlockRequest(
                 url = "https://m.facebook.com/login/device-based/regular/login/",
@@ -199,10 +223,66 @@ class SafaSafetyPolicyTest {
                 isForMainFrame = false
             )
         )
-        assertTrue(SafaSafetyPolicy.shouldBlockRequest("https://scontent.flhe3-1.fna.fbcdn.net/v/t39.30808-6/123"))
+        // Facebook videos stay permanently blocked
         assertTrue(SafaSafetyPolicy.shouldBlockRequest("https://video.xx.fbcdn.net/o1/v/t2/f2/chunk"))
-        assertTrue(SafaSafetyPolicy.shouldBlockRequest("https://lookaside.fbsbx.com/lookasidecrawler/media/"))
-        assertTrue(SafaSafetyPolicy.shouldBlockRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/r/photo.png"))
+        // Facebook static photos MUST pass through ML Kit scanner
+        assertTrue(SafaSafetyPolicy.shouldScanImageRequest("https://scontent.flhe3-1.fna.fbcdn.net/v/t39.30808-6/123"))
+        assertTrue(SafaSafetyPolicy.shouldScanImageRequest("https://lookaside.fbsbx.com/lookasidecrawler/media/"))
+        assertTrue(SafaSafetyPolicy.shouldScanImageRequest("https://static.xx.fbcdn.net/rsrc.php/v3/yA/r/photo.png"))
+    }
+
+    @Test
+    fun humanImageClassifierBlocksHumansAndAllowsNonHumanObjects() {
+        // Human labels blocked
+        assertTrue(HumanImageClassifier.isHumanLabelMatch(listOf("Person" to 0.45f)))
+        assertTrue(HumanImageClassifier.isHumanLabelMatch(listOf("Selfie" to 0.40f)))
+        assertTrue(HumanImageClassifier.isHumanLabelMatch(listOf("Smile" to 0.62f, "Flower" to 0.70f)))
+        assertTrue(HumanImageClassifier.isHumanLabelMatch(listOf("Crowd" to 0.50f)))
+        assertTrue(HumanImageClassifier.isHumanLabelMatch(listOf("Portrait" to 0.42f)))
+        assertTrue(HumanImageClassifier.isHumanLabelMatch(listOf("Statue" to 0.60f)))
+
+        // Non-human labels allowed (buildings, flowers, nature, books, diagrams)
+        assertFalse(HumanImageClassifier.isHumanLabelMatch(listOf("Building" to 0.92f, "Architecture" to 0.85f, "Sky" to 0.70f)))
+        assertFalse(HumanImageClassifier.isHumanLabelMatch(listOf("Flower" to 0.95f, "Plant" to 0.88f, "Petal" to 0.72f)))
+        assertFalse(HumanImageClassifier.isHumanLabelMatch(listOf("Book" to 0.81f, "Paper" to 0.65f, "Text" to 0.77f)))
+        assertFalse(HumanImageClassifier.isHumanLabelMatch(listOf("Mountain" to 0.90f, "Tree" to 0.80f)))
+        // Weak low-confidence secondary label should not falsely block a building/room
+        assertFalse(HumanImageClassifier.isHumanLabelMatch(listOf("Building" to 0.90f, "Clothing" to 0.40f)))
+
+        // Bitmap downsampling & tiny icon helpers
+        assertEquals(4, HumanImageClassifier.computeInSampleSize(2400, 1600, 640))
+        assertEquals(1, HumanImageClassifier.computeInSampleSize(400, 300, 640))
+        assertTrue(HumanImageClassifier.isTinyIcon(24, 24))
+        assertFalse(HumanImageClassifier.isTinyIcon(128, 128))
+
+        // SVG safety check
+        assertTrue(HumanImageClassifier.isSvgSafe("<svg><path d='M0 0h10v10H0z'/></svg>"))
+        assertFalse(HumanImageClassifier.isSvgSafe("<svg><image href='https://evil.test/face.jpg'/></svg>"))
+        assertFalse(HumanImageClassifier.isSvgSafe("<svg><rect fill='url(data:image/png;base64,AAA)'/></svg>"))
+    }
+
+    @Test
+    fun adaptsMobileAndDesktopUrlsSafely() {
+        assertEquals(
+            "https://www.facebook.com/login/",
+            ViewportUrlAdapter.adapt("https://m.facebook.com/login/", isDesktop = true)
+        )
+        assertEquals(
+            "https://m.facebook.com/login/",
+            ViewportUrlAdapter.adapt("https://www.facebook.com/login/", isDesktop = false)
+        )
+        assertEquals(
+            "https://en.wikipedia.org/wiki/Science",
+            ViewportUrlAdapter.adapt("https://en.m.wikipedia.org/wiki/Science", isDesktop = true)
+        )
+        assertEquals(
+            "https://ur.m.wikipedia.org/wiki/سائنس",
+            ViewportUrlAdapter.adapt("https://ur.wikipedia.org/wiki/سائنس", isDesktop = false)
+        )
+        assertEquals(
+            SafaSafetyPolicy.INTERNAL_BLOCKED_BASE_URL,
+            ViewportUrlAdapter.adapt(SafaSafetyPolicy.INTERNAL_BLOCKED_BASE_URL, isDesktop = true)
+        )
     }
 
     @Test

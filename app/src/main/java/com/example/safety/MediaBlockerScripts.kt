@@ -7,23 +7,22 @@ package com.example.safety
 object MediaBlockerScripts {
 
     private const val BLOCKED_CSS =
-        "img, picture, video, source, audio, svg, canvas, object, embed, " +
+        "video, audio, object, embed, " +
             "iframe[src*=\"youtube\"], iframe[src*=\"youtu.be\"], iframe[src*=\"vimeo\"], " +
             "iframe[src*=\"tiktok\"], iframe[src*=\"instagram\"], iframe[src*=\"dailymotion\"], " +
-            "iframe[src*=\"twitch\"], iframe[src*=\"consent.google.com\"], figure, " +
+            "iframe[src*=\"twitch\"], iframe[src*=\"consent.google.com\"], " +
             ".video-player, .ytd-thumbnail { " +
             "display: none !important; visibility: hidden !important; " +
             "width: 0 !important; height: 0 !important; " +
             "max-width: 0 !important; max-height: 0 !important; " +
             "opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; } " +
-            "[style*=\"background-image\"] { background-image: none !important; } " +
             "html, body { overflow: auto !important; pointer-events: auto !important; }"
 
     /**
-     * Injects permanent hiding stylesheet, strips src/srcset/poster/background-image,
-     * blocks media playback, hides visual search tabs, removes cookie/consent overlays
-     * safely (never deleting page content), and uses a non-reentrant debounced observer
-     * to prevent WebView hangs or infinite style-mutation loops.
+     * Injects permanent video/audio hiding stylesheet, blocks media playback,
+     * blocks large unscreened inline data:image/ URIs (which bypass shouldInterceptRequest),
+     * hides SVGs containing embedded raster photos, hides visual search tabs, and removes
+     * cookie/consent overlays safely while allowing ML Kit-verified non-human photos to render.
      */
     val INJECT_MEDIA_BLOCKER_JS: String = """
         (function() {
@@ -44,25 +43,50 @@ object MediaBlockerScripts {
             function stripMediaElement(el) {
               if (!el || !el.tagName) return;
               var tag = el.tagName.toLowerCase();
-              if (tag === 'img' || tag === 'picture' || tag === 'video' || tag === 'source' || tag === 'audio') {
+              if (tag === 'video' || tag === 'audio') {
                 try {
-                  if (tag === 'video' || tag === 'audio') {
-                    if (typeof el.pause === 'function') el.pause();
-                    if (el.hasAttribute('autoplay')) el.removeAttribute('autoplay');
-                  }
+                  if (typeof el.pause === 'function') el.pause();
+                  if (el.hasAttribute('autoplay')) el.removeAttribute('autoplay');
                   if (el.hasAttribute('src')) el.removeAttribute('src');
                   if (el.hasAttribute('srcset')) el.removeAttribute('srcset');
                   if (el.hasAttribute('poster')) el.removeAttribute('poster');
                   if (el.hasAttribute('data-src')) el.removeAttribute('data-src');
-                  if (el.hasAttribute('data-srcset')) el.removeAttribute('data-srcset');
-                  if (el.hasAttribute('data-lazy-src')) el.removeAttribute('data-lazy-src');
                   if (el.style.display !== 'none') el.style.setProperty('display', 'none', 'important');
                   if (el.style.visibility !== 'hidden') el.style.setProperty('visibility', 'hidden', 'important');
                   if (el.style.width !== '0px' && el.style.width !== '0') el.style.setProperty('width', '0', 'important');
                   if (el.style.height !== '0px' && el.style.height !== '0') el.style.setProperty('height', '0', 'important');
                   if (el.style.opacity !== '0') el.style.setProperty('opacity', '0', 'important');
                 } catch (e) {}
-              } else if (tag === 'svg' || tag === 'canvas' || tag === 'figure' || tag === 'object' || tag === 'embed') {
+              } else if (tag === 'img') {
+                try {
+                  var imgSrc = (el.getAttribute('src') || '').trim();
+                  var lowerSrc = imgSrc.toLowerCase();
+                  // Inline base64 photos bypass shouldInterceptRequest, so block large data:image/ URIs
+                  if (lowerSrc.indexOf('data:image/') === 0 && imgSrc.length > 512) {
+                    el.removeAttribute('src');
+                    el.style.setProperty('display', 'none', 'important');
+                  }
+                } catch (e) {}
+              } else if (tag === 'source') {
+                try {
+                  var sType = (el.getAttribute('type') || '').toLowerCase();
+                  var sSrc = (el.getAttribute('src') || '').toLowerCase();
+                  if (sType.indexOf('video') !== -1 || sType.indexOf('audio') !== -1 ||
+                      sSrc.indexOf('.mp4') !== -1 || sSrc.indexOf('.webm') !== -1 ||
+                      sSrc.indexOf('.m3u8') !== -1 || sSrc.indexOf('.mov') !== -1) {
+                    if (el.hasAttribute('src')) el.removeAttribute('src');
+                    if (el.style.display !== 'none') el.style.setProperty('display', 'none', 'important');
+                  }
+                } catch (e) {}
+              } else if (tag === 'svg') {
+                try {
+                  // Allow vector UI icons, hide SVGs embedding raster photos
+                  if (el.querySelector && el.querySelector('image')) {
+                    if (el.style.display !== 'none') el.style.setProperty('display', 'none', 'important');
+                    if (el.style.visibility !== 'hidden') el.style.setProperty('visibility', 'hidden', 'important');
+                  }
+                } catch (e) {}
+              } else if (tag === 'object' || tag === 'embed') {
                 try {
                   if (el.style.display !== 'none') el.style.setProperty('display', 'none', 'important');
                   if (el.style.visibility !== 'hidden') el.style.setProperty('visibility', 'hidden', 'important');
@@ -81,13 +105,13 @@ object MediaBlockerScripts {
                 } catch (e) {}
               }
 
-              // Strip inline background-image URLs WITHOUT hiding text containers
+              // Block large inline CSS background-image data URIs that bypass network filtering
               try {
-                if (el.style && el.style.backgroundImage && el.style.backgroundImage !== 'none') {
-                  el.style.setProperty('background-image', 'none', 'important');
-                }
-                if (el.style && el.style.background && el.style.background.toLowerCase().indexOf('url(') !== -1) {
-                  el.style.removeProperty('background');
+                if (el.style && el.style.backgroundImage) {
+                  var bg = el.style.backgroundImage.toLowerCase();
+                  if (bg.indexOf('data:image/') !== -1 && bg.length > 512) {
+                    el.style.setProperty('background-image', 'none', 'important');
+                  }
                 }
               } catch (e) {}
             }
@@ -233,7 +257,7 @@ object MediaBlockerScripts {
                 // Always hide media permanently via CSS; skip destructive attribute stripping
                 // during active password/auth flows so login scripts & bot checks do not fail
                 if (!isAuthPage()) {
-                  var nodes = document.querySelectorAll('img, picture, video, source, audio, svg, canvas, figure, object, embed, iframe, [style*="background-image"], [style*="url("]');
+                  var nodes = document.querySelectorAll('img, video, source, audio, svg, object, embed, iframe, [style*="data:image/"]');
                   for (var i = 0; i < nodes.length; i++) {
                     stripMediaElement(nodes[i]);
                   }

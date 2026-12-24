@@ -7,8 +7,10 @@ import java.util.Locale
 
 /**
  * Permanent, hardcoded, non-configurable safety policy for Safa Browser.
- * Enforces zero media, visual social domain blocking, English/Urdu-only browsing,
- * and loop-free safe redirects. There are intentionally zero toggles or bypass APIs.
+ * Enforces 100% video/audio & visual social domain blocking, routes all static
+ * images through on-device ML Kit human-photo screening (fail-closed), enforces
+ * English/Urdu-only browsing, and performs loop-free safe redirects.
+ * There are intentionally zero toggles or bypass APIs.
  */
 object SafaSafetyPolicy {
 
@@ -16,6 +18,7 @@ object SafaSafetyPolicy {
     const val INTERNAL_BLOCKED_BASE_URL = "https://safa.local/blocked"
     const val INTERNAL_HOME_LINK = "safa://home"
     const val INTERNAL_BACK_LINK = "safa://back"
+    const val MAX_INLINE_DATA_IMAGE_LENGTH = 512
 
     /**
      * Request headers sent on every navigation to enforce English & Urdu ONLY.
@@ -54,28 +57,16 @@ object SafaSafetyPolicy {
     )
 
     /**
-     * Known image, video, and media CDN hostnames permanently blocked at network layer.
+     * Video/streaming CDN hostnames permanently blocked at the network layer.
      */
-    val BLOCKED_MEDIA_HOSTS: Set<String> = setOf(
+    val BLOCKED_VIDEO_HOSTS: Set<String> = setOf(
         "googlevideo.com",
-        "ytimg.com",
-        "ggpht.com",
-        "cdninstagram.com",
+        "video.twimg.com",
+        "v.redd.it",
         "tiktokcdn.com",
         "tiktokv.com",
         "ibytedtos.com",
         "muscdn.com",
-        "pbs.twimg.com",
-        "video.twimg.com",
-        "ton.twimg.com",
-        "i.redd.it",
-        "v.redd.it",
-        "preview.redd.it",
-        "external-preview.redd.it",
-        "static.licdn.com",
-        "media.licdn.com",
-        "pinimg.com",
-        "i.pinimg.com",
         "vimeocdn.com",
         "dmcdn.net",
         "jtvnw.net",
@@ -85,20 +76,28 @@ object SafaSafetyPolicy {
     )
 
     /**
-     * File extensions for images, vector graphics, and video streams permanently blocked.
+     * Image CDN hostnames whose static images MUST pass through on-device ML Kit screening.
+     * (Videos served from any of these hosts are still permanently blocked.)
      */
-    val BLOCKED_MEDIA_EXTENSIONS: Set<String> = setOf(
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".gif",
-        ".svg",
-        ".avif",
-        ".bmp",
-        ".ico",
-        ".heic",
-        ".heif",
+    val IMAGE_SCAN_HOSTS: Set<String> = setOf(
+        "ytimg.com",
+        "ggpht.com",
+        "cdninstagram.com",
+        "pbs.twimg.com",
+        "ton.twimg.com",
+        "i.redd.it",
+        "preview.redd.it",
+        "external-preview.redd.it",
+        "static.licdn.com",
+        "media.licdn.com",
+        "pinimg.com",
+        "i.pinimg.com"
+    )
+
+    /**
+     * Video and audio file extensions permanently blocked at the network layer.
+     */
+    val BLOCKED_VIDEO_EXTENSIONS: Set<String> = setOf(
         ".mp4",
         ".webm",
         ".m3u8",
@@ -112,7 +111,26 @@ object SafaSafetyPolicy {
         ".ogv",
         ".mpeg",
         ".mpg",
-        ".3gp"
+        ".3gp",
+        ".mp3",
+        ".wav",
+        ".aac",
+        ".m4a"
+    )
+
+    /**
+     * Static raster image extensions intercepted and scanned on-device for humans/faces.
+     */
+    val STATIC_IMAGE_EXTENSIONS: Set<String> = setOf(
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".gif",
+        ".avif",
+        ".bmp",
+        ".heic",
+        ".heif"
     )
 
     private val SEARCH_MEDIA_PARAM_VALUES: Map<String, Set<String>> = mapOf(
@@ -141,9 +159,12 @@ object SafaSafetyPolicy {
         "search.brave.com"
     )
 
-    private val MEDIA_FORMAT_QUERY_VALUES: Set<String> = setOf(
-        "jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "bmp", "ico", "heic",
-        "mp4", "webm", "m3u8", "mov", "avi", "mkv", "flv", "ogg"
+    private val VIDEO_FORMAT_QUERY_VALUES: Set<String> = setOf(
+        "mp4", "webm", "m3u8", "mov", "avi", "mkv", "flv", "ogg", "ogv", "3gp", "m4s", "mp3", "wav"
+    )
+
+    private val IMAGE_FORMAT_QUERY_VALUES: Set<String> = setOf(
+        "jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "heic", "heif"
     )
 
     fun extractHost(rawUrl: String): String? {
@@ -185,9 +206,14 @@ object SafaSafetyPolicy {
         }
     }
 
-    fun isBlockedMediaHost(urlOrHost: String): Boolean {
+    fun isBlockedVideoHost(urlOrHost: String): Boolean {
         val host = extractHost(urlOrHost) ?: return false
-        return hostMatchesSet(host, BLOCKED_MEDIA_HOSTS)
+        return hostMatchesSet(host, BLOCKED_VIDEO_HOSTS)
+    }
+
+    fun isImageScanHost(urlOrHost: String): Boolean {
+        val host = extractHost(urlOrHost) ?: return false
+        return hostMatchesSet(host, IMAGE_SCAN_HOSTS)
     }
 
     fun containsUrduScript(text: String): Boolean {
@@ -195,9 +221,9 @@ object SafaSafetyPolicy {
     }
 
     /**
-     * Evaluates whether a network request should be permanently blocked with an empty response.
-     * Blocks all blocked social domains, media CDN hosts, image/video extensions,
-     * data/blob image/video URIs, and image/video-only Accept headers.
+     * Evaluates whether a network request MUST be permanently blocked with an empty response.
+     * Permanently blocks visual/video social domains, video/audio CDNs, video/audio extensions,
+     * video/audio data URIs, large inline data:image/ URIs, media search tabs, and video/audio Accept headers.
      */
     fun shouldBlockRequest(
         url: String,
@@ -211,7 +237,7 @@ object SafaSafetyPolicy {
         // Always allow our internal blocked confirmation page base
         if (lower.startsWith(INTERNAL_BLOCKED_BASE_URL)) return false
 
-        // Never block blocked social domains even on POST
+        // Always block blocked social domains even on POST
         val host = extractHost(lower)
         if (host != null && hostMatchesSet(host, BLOCKED_DOMAINS)) {
             return true
@@ -226,15 +252,15 @@ object SafaSafetyPolicy {
             }
         }
 
-        // Block inline data URIs for images, videos, or audio
-        if (lower.startsWith("data:image/") ||
-            lower.startsWith("data:video/") ||
-            lower.startsWith("data:audio/")
-        ) {
+        // Permanently block inline video/audio data URIs and large unscreened data:image/ URIs
+        if (lower.startsWith("data:video/") || lower.startsWith("data:audio/")) {
+            return true
+        }
+        if (lower.startsWith("data:image/") && lower.length > MAX_INLINE_DATA_IMAGE_LENGTH) {
             return true
         }
 
-        if (host != null && hostMatchesSet(host, BLOCKED_MEDIA_HOSTS)) {
+        if (host != null && hostMatchesSet(host, BLOCKED_VIDEO_HOSTS)) {
             return true
         }
 
@@ -249,37 +275,25 @@ object SafaSafetyPolicy {
         }
         val path = (parsedUri?.path ?: lower.substringBefore('?').substringBefore('#'))
 
-        // For Facebook CDN (fbcdn.net / fbsbx.com): strictly block ALL images & videos
-        // while allowing CSS/JS/font login & text UI bundles (e.g. static.*.fbcdn.net/rsrc.php/*.js)
-        if (host != null && (hostMatchesSet(host, setOf("fbcdn.net", "fbsbx.com")))) {
-            val isFbMediaSubdomain = host.contains("scontent") ||
-                host.startsWith("video.") ||
-                host.contains(".video.") ||
-                host.contains("external") ||
-                host.contains("emoji") ||
-                host.contains("lookaside.fbsbx.com")
-            val isFbMediaPath = path.contains("/v/t") ||
-                path.contains("/t1.") ||
-                path.contains("/t39.") ||
-                path.contains("/t45.") ||
-                path.contains("/t51.") ||
-                path.contains("/o1/v/")
-            val isStyleOrScript = path.endsWith(".css") || path.endsWith(".js") || path.endsWith(".mjs")
-            if (isFbMediaSubdomain || (!isStyleOrScript && isFbMediaPath)) {
+        // For Facebook CDN (fbcdn.net / fbsbx.com): ALWAYS block video subdomains/paths
+        if (host != null && hostMatchesSet(host, setOf("fbcdn.net", "fbsbx.com"))) {
+            val isFbVideoSubdomain = host.startsWith("video.") || host.contains(".video.")
+            val isFbVideoPath = path.contains("/o1/v/")
+            if (isFbVideoSubdomain || isFbVideoPath) {
                 return true
             }
         }
 
-        if (BLOCKED_MEDIA_EXTENSIONS.any { ext -> path.endsWith(ext) }) {
+        if (BLOCKED_VIDEO_EXTENSIONS.any { ext -> path.endsWith(ext) }) {
             return true
         }
 
-        // Guard against extensionless CDN URLs carrying an explicit media format query param
+        // Guard against extensionless CDN URLs carrying an explicit video/audio format query param
         val query = parsedUri?.rawQuery
         if (!query.isNullOrEmpty()) {
             val params = parseQueryParams(query)
             val formatValue = params["format"] ?: params["fm"] ?: params["ext"]
-            if (formatValue != null && formatValue.lowercase(Locale.ROOT) in MEDIA_FORMAT_QUERY_VALUES) {
+            if (formatValue != null && formatValue.lowercase(Locale.ROOT) in VIDEO_FORMAT_QUERY_VALUES) {
                 return true
             }
             if (params["tbm"] == "isch" || params["tbm"] == "vid" || params["udm"] == "2") {
@@ -287,11 +301,98 @@ object SafaSafetyPolicy {
             }
         }
 
-        // Block explicit image/video sub-resource fetches when browser declares media Accept header
+        // Block explicit video/audio sub-resource fetches when browser declares video/audio Accept header
         if (!safeAcceptHeader.isNullOrBlank()) {
             val acceptLower = safeAcceptHeader.lowercase(Locale.ROOT)
             val requestsHtml = acceptLower.contains("text/html") || acceptLower.contains("application/xhtml")
-            if (!requestsHtml && (acceptLower.startsWith("image/") || acceptLower.startsWith("video/") || acceptLower.startsWith("audio/"))) {
+            if (!requestsHtml && (acceptLower.startsWith("video/") || acceptLower.startsWith("audio/"))) {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    /**
+     * Evaluates whether a request is a candidate static image that MUST be fetched
+     * and scanned by on-device ML Kit before any pixel is allowed into WebView.
+     */
+    fun shouldScanImageRequest(
+        url: String,
+        acceptHeader: String? = null,
+        method: String? = null,
+        isForMainFrame: Boolean = false
+    ): Boolean {
+        val lower = url.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty() || isForMainFrame) return false
+        if (!isAllowedWebScheme(lower)) return false
+        if (shouldBlockRequest(url, acceptHeader, method, isForMainFrame)) return false
+
+        if (!method.isNullOrBlank()) {
+            val upperMethod = method.uppercase(Locale.ROOT)
+            if (upperMethod != "GET" && upperMethod != "HEAD") {
+                return false
+            }
+        }
+
+        val host = extractHost(lower)
+        val parsedUri = try {
+            URI(lower)
+        } catch (_: Exception) {
+            null
+        }
+        val path = (parsedUri?.path ?: lower.substringBefore('?').substringBefore('#'))
+
+        // Never intercept CSS/JS/font bundles or tiny .ico favicons
+        if (path.endsWith(".css") ||
+            path.endsWith(".js") ||
+            path.endsWith(".mjs") ||
+            path.endsWith(".woff") ||
+            path.endsWith(".woff2") ||
+            path.endsWith(".ttf") ||
+            path.endsWith(".ico")
+        ) {
+            return false
+        }
+
+        // Scan known image CDN hosts
+        if (host != null && hostMatchesSet(host, IMAGE_SCAN_HOSTS)) {
+            return true
+        }
+
+        // Scan Facebook static image subdomains/paths (while login JS/CSS already returned false above)
+        if (host != null && hostMatchesSet(host, setOf("fbcdn.net", "fbsbx.com"))) {
+            val isFbImageSubdomain = host.contains("scontent") ||
+                host.contains("external") ||
+                host.contains("lookaside.fbsbx.com")
+            val isFbImagePath = path.contains("/v/t") ||
+                path.contains("/t1.") ||
+                path.contains("/t39.") ||
+                path.contains("/t45.") ||
+                path.contains("/t51.")
+            if (isFbImageSubdomain || isFbImagePath) {
+                return true
+            }
+        }
+
+        if (STATIC_IMAGE_EXTENSIONS.any { ext -> path.endsWith(ext) }) {
+            return true
+        }
+
+        val query = parsedUri?.rawQuery
+        if (!query.isNullOrEmpty()) {
+            val params = parseQueryParams(query)
+            val formatValue = params["format"] ?: params["fm"] ?: params["ext"]
+            if (formatValue != null && formatValue.lowercase(Locale.ROOT) in IMAGE_FORMAT_QUERY_VALUES) {
+                return true
+            }
+        }
+
+        // Scan sub-resource fetches declaring image/* Accept header (except pure vector .svg icons)
+        if (!acceptHeader.isNullOrBlank()) {
+            val acceptLower = acceptHeader.lowercase(Locale.ROOT)
+            val requestsHtml = acceptLower.contains("text/html") || acceptLower.contains("application/xhtml")
+            if (!requestsHtml && acceptLower.startsWith("image/") && !path.endsWith(".svg")) {
                 return true
             }
         }

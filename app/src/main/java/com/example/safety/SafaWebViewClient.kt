@@ -35,8 +35,10 @@ data class SafaWebViewCallbacks(
 @SuppressLint("SetJavaScriptEnabled")
 fun WebView.applyPermanentSafaSettings() {
     settings.apply {
-        loadsImagesAutomatically = false
-        blockNetworkImage = true
+        // Image requests are enabled ONLY so shouldInterceptRequest can fetch & screen every
+        // static image with on-device ML Kit before any pixel reaches WebView (fail-closed).
+        loadsImagesAutomatically = true
+        blockNetworkImage = false
         mediaPlaybackRequiresUserGesture = true
         javaScriptEnabled = true // Needed for modern text websites and DOM cleanup
         domStorageEnabled = true
@@ -74,12 +76,35 @@ fun WebView.applyPermanentSafaSettings() {
 }
 
 /**
- * Hardened WebViewClient that permanently blocks images, videos, media CDNs,
+ * Switches between Desktop Site and Mobile Site viewports while keeping all
+ * permanent media-blocking and domain-blocking rules strictly active.
+ */
+fun WebView.applyDesktopMode(enabled: Boolean, defaultUserAgent: String) {
+    val chromeVersion = Regex("Chrome/[\\d.]+").find(defaultUserAgent)?.value ?: "Chrome/124.0.0.0"
+    settings.userAgentString = if (enabled) {
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeVersion Safari/537.36"
+    } else {
+        defaultUserAgent
+    }
+    settings.useWideViewPort = true
+    settings.loadWithOverviewMode = true
+    settings.textZoom = if (enabled) 95 else 100
+    // Re-assert permanent safety flags so desktop switching can never weaken protection
+    settings.loadsImagesAutomatically = true
+    settings.blockNetworkImage = false
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
+}
+
+/**
+ * Hardened WebViewClient that permanently blocks videos, audio, video CDNs,
  * visual social media domains, foreign-language search/wiki redirects, and
- * keeps normal website navigation flowing smoothly without getting stuck.
+ * screens every static image through on-device ML Kit (fail-closed) before display.
  */
 class SafaWebViewClient(
-    private val callbacks: SafaWebViewCallbacks
+    private val callbacks: SafaWebViewCallbacks,
+    private val humanImageFilter: HumanImageFilter? = null,
+    @Volatile var currentUserAgent: String = ""
 ) : WebViewClient() {
 
     private val fatalErrorCodes = setOf(
@@ -144,14 +169,25 @@ class SafaWebViewClient(
         request: WebResourceRequest
     ): WebResourceResponse? {
         val url = request.url?.toString().orEmpty()
-        val accept = request.requestHeaders?.entries
-            ?.firstOrNull { it.key.equals("Accept", ignoreCase = true) }
+        val headers = request.requestHeaders ?: emptyMap()
+        val accept = headers.entries
+            .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
             ?.value
 
         if (SafaSafetyPolicy.shouldBlockRequest(url, accept, request.method, request.isForMainFrame)) {
             view.post { callbacks.onMediaBlocked() }
             return emptyBlockedResponse()
         }
+
+        if (SafaSafetyPolicy.shouldScanImageRequest(url, accept, request.method, request.isForMainFrame)) {
+            val filter = humanImageFilter ?: return emptyBlockedResponse()
+            val result = filter.fetchAndFilterImage(url, headers, currentUserAgent)
+            if (result.wasBlocked) {
+                view.post { callbacks.onMediaBlocked() }
+            }
+            return result.response
+        }
+
         return super.shouldInterceptRequest(view, request)
     }
 
@@ -161,6 +197,14 @@ class SafaWebViewClient(
         if (SafaSafetyPolicy.shouldBlockRequest(target)) {
             view.post { callbacks.onMediaBlocked() }
             return emptyBlockedResponse()
+        }
+        if (SafaSafetyPolicy.shouldScanImageRequest(target)) {
+            val filter = humanImageFilter ?: return emptyBlockedResponse()
+            val result = filter.fetchAndFilterImage(target, emptyMap(), currentUserAgent)
+            if (result.wasBlocked) {
+                view.post { callbacks.onMediaBlocked() }
+            }
+            return result.response
         }
         return super.shouldInterceptRequest(view, target)
     }

@@ -27,7 +27,9 @@ data class SafaBrowserUiState(
     val errorMessage: String? = null,
     val failingUrl: String? = null,
     val readerState: ReaderUiState = ReaderUiState.Closed,
-    val readerFontSizeSp: Float = 19f
+    val readerFontSizeSp: Float = 19f,
+    val isDesktopMode: Boolean = false,
+    val isFullScreen: Boolean = false
 )
 
 class SafaBrowserViewModel : ViewModel() {
@@ -102,7 +104,8 @@ class SafaBrowserViewModel : ViewModel() {
                 errorMessage = null,
                 failingUrl = null,
                 isBlockedDomainPage = false,
-                readerState = ReaderUiState.Closed
+                readerState = ReaderUiState.Closed,
+                isFullScreen = false
             )
         }
     }
@@ -230,5 +233,42 @@ class SafaBrowserViewModel : ViewModel() {
 
     fun syncHistoryFlags(canGoBack: Boolean, canGoForward: Boolean) {
         _uiState.update { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
+    }
+
+    fun toggleDesktopMode(): Boolean {
+        val next = !_uiState.value.isDesktopMode
+        _uiState.update { it.copy(isDesktopMode = next) }
+        return next
+    }
+
+    fun toggleFullScreen() {
+        _uiState.update { it.copy(isFullScreen = !it.isFullScreen) }
+    }
+
+    fun exitFullScreen() {
+        _uiState.update { it.copy(isFullScreen = false) }
+    }
+}
+
+/**
+ * Adapts common mobile/desktop subdomain URLs when the user switches between
+ * Desktop Site and Mobile Site modes, without bypassing any safety rules.
+ */
+object ViewportUrlAdapter {
+    fun adapt(rawUrl: String, isDesktop: Boolean): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || SafaSafetyPolicy.isInternalBlockedPage(trimmed)) return trimmed
+        return if (isDesktop) {
+            trimmed
+                .replace(Regex("^https://m\\.facebook\\.com", RegexOption.IGNORE_CASE), "https://www.facebook.com")
+                .replace(Regex("^https://mbasic\\.facebook\\.com", RegexOption.IGNORE_CASE), "https://www.facebook.com")
+                .replace(Regex("^https://([a-z]+)\\.m\\.wikipedia\\.org", RegexOption.IGNORE_CASE), "https://$1.wikipedia.org")
+                .replace(Regex("^https://([a-z]+)\\.m\\.wikibooks\\.org", RegexOption.IGNORE_CASE), "https://$1.wikibooks.org")
+        } else {
+            trimmed
+                .replace(Regex("^https://www\\.facebook\\.com", RegexOption.IGNORE_CASE), "https://m.facebook.com")
+                .replace(Regex("^https://([a-z]+)\\.wikipedia\\.org", RegexOption.IGNORE_CASE), "https://$1.m.wikipedia.org")
+                .replace(Regex("^https://([a-z]+)\\.wikibooks\\.org", RegexOption.IGNORE_CASE), "https://$1.m.wikibooks.org")
+        }
     }
 }

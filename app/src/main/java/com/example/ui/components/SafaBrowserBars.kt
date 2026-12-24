@@ -34,11 +34,19 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +56,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,7 +75,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.NotoNaskhArabic
 
 @Composable
 fun SafaCompactTopBar(
@@ -75,9 +88,16 @@ fun SafaCompactTopBar(
     blockedCount: Int,
     isBlockedPage: Boolean,
     isHome: Boolean,
+    isDesktopMode: Boolean,
+    isFullScreen: Boolean,
+    isReaderActive: Boolean,
     onAddressChange: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
-    onSubmitAddress: (String) -> Unit
+    onSubmitAddress: (String) -> Unit,
+    onToggleDesktopMode: () -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onReloadOrStop: () -> Unit,
+    onReaderClick: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -92,9 +112,9 @@ fun SafaCompactTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 SafaAddressField(
                     value = addressText,
@@ -109,8 +129,22 @@ fun SafaCompactTopBar(
 
                 // Read-only permanent protection badge showing blocked media items count
                 if (!isHome && blockedCount > 0) {
+                    Spacer(modifier = Modifier.width(2.dp))
                     BlockedCountPill(count = blockedCount)
                 }
+
+                // Top-right three-dots menu (view options only — zero media/safety toggles)
+                SafaOverflowMenuButton(
+                    isHome = isHome,
+                    isBlockedPage = isBlockedPage,
+                    isDesktopMode = isDesktopMode,
+                    isFullScreen = isFullScreen,
+                    isReaderActive = isReaderActive,
+                    onToggleDesktopMode = onToggleDesktopMode,
+                    onToggleFullScreen = onToggleFullScreen,
+                    onReloadOrStop = onReloadOrStop,
+                    onReaderClick = onReaderClick
+                )
             }
 
             SafaProgressStrip(isLoading = isLoading, progress = progress)
@@ -134,11 +168,15 @@ fun SafaWideTopBar(
     canGoBack: Boolean,
     canGoForward: Boolean,
     isReaderActive: Boolean,
+    isDesktopMode: Boolean,
+    isFullScreen: Boolean,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReloadOrStop: () -> Unit,
     onHome: () -> Unit,
     onReaderClick: () -> Unit,
+    onToggleDesktopMode: () -> Unit,
+    onToggleFullScreen: () -> Unit,
     onAddressChange: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
     onSubmitAddress: (String) -> Unit
@@ -229,6 +267,18 @@ fun SafaWideTopBar(
                     enabled = !isHome && !isBlockedPage,
                     active = isReaderActive,
                     onClick = onReaderClick
+                )
+
+                SafaOverflowMenuButton(
+                    isHome = isHome,
+                    isBlockedPage = isBlockedPage,
+                    isDesktopMode = isDesktopMode,
+                    isFullScreen = isFullScreen,
+                    isReaderActive = isReaderActive,
+                    onToggleDesktopMode = onToggleDesktopMode,
+                    onToggleFullScreen = onToggleFullScreen,
+                    onReloadOrStop = onReloadOrStop,
+                    onReaderClick = onReaderClick
                 )
             }
 
@@ -588,5 +638,219 @@ private fun SafaProgressStrip(isLoading: Boolean, progress: Int) {
                 .fillMaxWidth()
                 .height(2.5.dp)
         )
+    }
+}
+
+/**
+ * Top-right three-dots menu (⋮) containing strictly view-mode options:
+ * Desktop Site / Mobile Site, Full Screen, Reader Mode, and Reload.
+ * Intentionally contains ZERO media, image, video, or blocklist toggles.
+ */
+@Composable
+private fun SafaOverflowMenuButton(
+    isHome: Boolean,
+    isBlockedPage: Boolean,
+    isDesktopMode: Boolean,
+    isFullScreen: Boolean,
+    isReaderActive: Boolean,
+    onToggleDesktopMode: () -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onReloadOrStop: () -> Unit,
+    onReaderClick: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("browser_menu_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.cd_more_options),
+                tint = if (isDesktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.menu_desktop_site),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(
+                                if (isDesktopMode) R.string.menu_desktop_site_urdu else R.string.menu_mobile_site_urdu
+                            ),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = NotoNaskhArabic,
+                                fontSize = 12.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isDesktopMode) Icons.Rounded.DesktopWindows else Icons.Rounded.Smartphone,
+                        contentDescription = null,
+                        tint = if (isDesktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    Checkbox(
+                        checked = isDesktopMode,
+                        onCheckedChange = null
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onToggleDesktopMode()
+                },
+                modifier = Modifier.testTag("menu_desktop_site_item")
+            )
+
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(
+                                if (isFullScreen) R.string.menu_exit_fullscreen else R.string.menu_fullscreen
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(
+                                if (isFullScreen) R.string.menu_exit_fullscreen_urdu else R.string.menu_fullscreen_urdu
+                            ),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = NotoNaskhArabic,
+                                fontSize = 12.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isFullScreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onToggleFullScreen()
+                },
+                modifier = Modifier.testTag("menu_fullscreen_item")
+            )
+
+            if (!isHome && !isBlockedPage) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.label_reader_mode_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(R.string.label_reader_mode_urdu),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = NotoNaskhArabic,
+                                    fontSize = 12.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoStories,
+                            contentDescription = null,
+                            tint = if (isReaderActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onReaderClick()
+                    },
+                    modifier = Modifier.testTag("menu_reader_item")
+                )
+
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.label_reload),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onReloadOrStop()
+                    },
+                    modifier = Modifier.testTag("menu_reload_item")
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Unobtrusive floating pill displayed in Full Screen mode so the user can exit anytime.
+ */
+@Composable
+fun ExitFullScreenPill(
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onExit,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .height(48.dp)
+            .testTag("exit_fullscreen_button")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FullscreenExit,
+                contentDescription = stringResource(R.string.menu_exit_fullscreen),
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = stringResource(R.string.menu_exit_fullscreen),
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
     }
 }
