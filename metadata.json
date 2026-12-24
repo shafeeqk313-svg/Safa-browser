@@ -1,0 +1,6 @@
+{
+  "name": "Safa Browser",
+  "description": "Permanent text-only, media-free safe browser for students and families with Urdu and English support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

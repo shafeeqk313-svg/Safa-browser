@@ -1,0 +1,65 @@
+<resources>
+    <string name="app_name">Safa Browser</string>
+    <string name="app_name_urdu">صفا براؤزر</string>
+    <string name="app_tagline">Permanent text-only, media-free safe browser</string>
+    <string name="app_tagline_urdu">طلباء اور خاندانوں کے لیے محفوظ، صرف تحریری براؤزر</string>
+
+    <!-- Navigation & Toolbar -->
+    <string name="cd_back">Go back</string>
+    <string name="cd_forward">Go forward</string>
+    <string name="cd_reload">Reload page</string>
+    <string name="cd_stop">Stop loading</string>
+    <string name="cd_home">Home</string>
+    <string name="cd_reader_mode">Reader text mode</string>
+    <string name="cd_exit_reader">Exit reader mode</string>
+    <string name="cd_clear_url">Clear address bar</string>
+    <string name="cd_search_submit">Search or open address</string>
+    <string name="cd_security_shield">Permanent media block active</string>
+    <string name="cd_font_decrease">Decrease reading text size</string>
+    <string name="cd_font_increase">Increase reading text size</string>
+
+    <string name="label_back">Back</string>
+    <string name="label_forward">Forward</string>
+    <string name="label_reload">Reload</string>
+    <string name="label_stop">Stop</string>
+    <string name="label_home">Home</string>
+    <string name="label_reader">Reader</string>
+    <string name="label_reader_mode_title">Reader Mode</string>
+    <string name="label_reader_mode_urdu">آسان مطالعہ</string>
+
+    <string name="hint_address_bar">Search safely or enter URL…</string>
+    <string name="hint_home_search">Search web text-only or enter a website…</string>
+    <string name="hint_home_search_urdu">محفوظ تحریری تلاش کریں یا ویب سائٹ کا نام لکھیں</string>
+
+    <!-- Home Screen -->
+    <string name="shield_status_badge">Permanent Protection Active</string>
+    <string name="shield_rule_media_title">Zero Images &amp; Videos</string>
+    <string name="shield_rule_media_desc">Hardcoded WebView, network &amp; DOM blocking</string>
+    <string name="shield_rule_domains_title">Visual Social Blocklist</string>
+    <string name="shield_rule_domains_desc">Video &amp; image networks permanently blocked</string>
+    <string name="shield_rule_search_title">Text-Only Search Guard</string>
+    <string name="shield_rule_search_desc">English &amp; Urdu only · SafeSearch enforced</string>
+    <string name="section_quick_study">Study &amp; Reference</string>
+    <string name="section_quick_study_urdu">تعلیمی و تحقیقی ویب سائٹس</string>
+    <string name="home_footer_note">English &amp; Urdu only · All protections are permanently built into Safa Browser.</string>
+
+    <!-- Blocked Page -->
+    <string name="blocked_message_urdu">یہ ویب سائٹ اس براؤزر میں بند ہے۔ یہاں صرف تحریری اور علمی مواد کی اجازت ہے۔</string>
+    <string name="blocked_message_english">This website is permanently blocked in Safa Browser. Only text-based and educational content is permitted.</string>
+
+    <!-- Error / Offline Screen -->
+    <string name="error_title_en">Unable to load page</string>
+    <string name="error_title_urdu">صفحہ لوڈ نہیں ہو سکا</string>
+    <string name="error_offline_en">Please check your internet connection and try again.</string>
+    <string name="error_offline_urdu">براہ کرم اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
+    <string name="action_retry">Try Again</string>
+    <string name="action_go_home">Go Home</string>
+    <string name="label_blocked_count">%1$d blocked</string>
+
+    <!-- Reader Mode -->
+    <string name="reader_empty_title">No readable text found</string>
+    <string name="reader_empty_desc">Open an article, encyclopedia page, or search result and tap Reader again to extract clean text.</string>
+    <string name="reader_loading">Extracting clean text…</string>
+    <string name="reader_words_count">%1$d words · Text-only view</string>
+    <string name="reader_close">Back to Page</string>
+</resources>
