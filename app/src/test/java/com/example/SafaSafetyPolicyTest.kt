@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.browser.BrowserDataSerializer
 import com.example.browser.ViewportUrlAdapter
 import com.example.safety.BlockedPageHtml
 import com.example.safety.HumanImageClassifier
@@ -286,6 +287,41 @@ class SafaSafetyPolicyTest {
             SafaSafetyPolicy.INTERNAL_BLOCKED_BASE_URL,
             ViewportUrlAdapter.adapt(SafaSafetyPolicy.INTERNAL_BLOCKED_BASE_URL, isDesktop = true)
         )
+    }
+
+    @Test
+    fun bookmarksAndMostVisitedSerializerWorkSafely() {
+        // Bookmarks toggle, deduplicate trailing slash/fragment, and round-trip JSON
+        var bookmarks = BrowserDataSerializer.toggleBookmark(emptyList(), "https://en.m.wikipedia.org/wiki/Islam/", "Islam", 100L)
+        assertEquals(1, bookmarks.size)
+        assertTrue(BrowserDataSerializer.isBookmarked(bookmarks, "https://en.m.wikipedia.org/wiki/Islam#History"))
+
+        // Toggling again removes it
+        val removed = BrowserDataSerializer.toggleBookmark(bookmarks, "https://en.m.wikipedia.org/wiki/Islam", "Islam", 200L)
+        assertTrue(removed.isEmpty())
+
+        // Blocked domains can never be bookmarked
+        bookmarks = BrowserDataSerializer.toggleBookmark(bookmarks, "https://www.youtube.com/watch?v=1", "YouTube", 300L)
+        assertEquals(1, bookmarks.size)
+
+        val roundTripBookmarks = BrowserDataSerializer.parseBookmarks(BrowserDataSerializer.serializeBookmarks(bookmarks))
+        assertEquals(1, roundTripBookmarks.size)
+        assertEquals("Islam", roundTripBookmarks.first().title)
+
+        // Most visited groups mobile/desktop variants and ignores auth/blocked pages
+        var visited = BrowserDataSerializer.recordVisit(emptyList(), "https://m.facebook.com/", "Facebook", 100L)
+        visited = BrowserDataSerializer.recordVisit(visited, "https://www.facebook.com/", "Facebook", 200L)
+        visited = BrowserDataSerializer.recordVisit(visited, "https://en.m.wikipedia.org/wiki/Math", "Math", 300L)
+        visited = BrowserDataSerializer.recordVisit(visited, "https://m.facebook.com/login/", "Log in", 400L)
+        visited = BrowserDataSerializer.recordVisit(visited, "https://www.youtube.com/", "YouTube", 500L)
+
+        assertEquals(2, visited.size)
+        assertEquals("facebook.com", visited.first().hostKey)
+        assertEquals(2, visited.first().visitCount)
+
+        val roundTripVisited = BrowserDataSerializer.parseVisited(BrowserDataSerializer.serializeVisited(visited))
+        assertEquals(2, roundTripVisited.size)
+        assertEquals("facebook.com", roundTripVisited.first().hostKey)
     }
 
     @Test

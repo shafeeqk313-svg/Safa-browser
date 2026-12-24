@@ -32,7 +32,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -91,9 +95,16 @@ fun SafaCompactTopBar(
     isDesktopMode: Boolean,
     isFullScreen: Boolean,
     isReaderActive: Boolean,
+    tabCount: Int,
+    canAddTab: Boolean,
+    isBookmarked: Boolean,
     onAddressChange: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
     onSubmitAddress: (String) -> Unit,
+    onTabsClick: () -> Unit,
+    onNewTabClick: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onBookmarksClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onReloadOrStop: () -> Unit,
@@ -133,13 +144,21 @@ fun SafaCompactTopBar(
                     BlockedCountPill(count = blockedCount)
                 }
 
-                // Top-right three-dots menu (view options only — zero media/safety toggles)
+                // Open tabs badge button
+                TabCountButton(count = tabCount, onClick = onTabsClick)
+
+                // Top-right three-dots menu (view, tab & bookmark options only — zero media/safety toggles)
                 SafaOverflowMenuButton(
                     isHome = isHome,
                     isBlockedPage = isBlockedPage,
                     isDesktopMode = isDesktopMode,
                     isFullScreen = isFullScreen,
                     isReaderActive = isReaderActive,
+                    canAddTab = canAddTab,
+                    isBookmarked = isBookmarked,
+                    onNewTabClick = onNewTabClick,
+                    onToggleBookmark = onToggleBookmark,
+                    onBookmarksClick = onBookmarksClick,
                     onToggleDesktopMode = onToggleDesktopMode,
                     onToggleFullScreen = onToggleFullScreen,
                     onReloadOrStop = onReloadOrStop,
@@ -170,11 +189,18 @@ fun SafaWideTopBar(
     isReaderActive: Boolean,
     isDesktopMode: Boolean,
     isFullScreen: Boolean,
+    tabCount: Int,
+    canAddTab: Boolean,
+    isBookmarked: Boolean,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReloadOrStop: () -> Unit,
     onHome: () -> Unit,
     onReaderClick: () -> Unit,
+    onTabsClick: () -> Unit,
+    onNewTabClick: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onBookmarksClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onAddressChange: (String) -> Unit,
@@ -269,12 +295,19 @@ fun SafaWideTopBar(
                     onClick = onReaderClick
                 )
 
+                TabCountButton(count = tabCount, onClick = onTabsClick)
+
                 SafaOverflowMenuButton(
                     isHome = isHome,
                     isBlockedPage = isBlockedPage,
                     isDesktopMode = isDesktopMode,
                     isFullScreen = isFullScreen,
                     isReaderActive = isReaderActive,
+                    canAddTab = canAddTab,
+                    isBookmarked = isBookmarked,
+                    onNewTabClick = onNewTabClick,
+                    onToggleBookmark = onToggleBookmark,
+                    onBookmarksClick = onBookmarksClick,
                     onToggleDesktopMode = onToggleDesktopMode,
                     onToggleFullScreen = onToggleFullScreen,
                     onReloadOrStop = onReloadOrStop,
@@ -642,8 +675,48 @@ private fun SafaProgressStrip(isLoading: Boolean, progress: Int) {
 }
 
 /**
- * Top-right three-dots menu (⋮) containing strictly view-mode options:
- * Desktop Site / Mobile Site, Full Screen, Reader Mode, and Reload.
+ * Classic browser rounded-square tab counter button (minimum 48dp accessible touch target).
+ */
+@Composable
+private fun TabCountButton(
+    count: Int,
+    onClick: () -> Unit
+) {
+    val label = if (count > 99) "99+" else count.toString()
+    val cd = "${stringResource(R.string.cd_tabs_button)}: $label"
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .testTag("tabs_count_button")
+            .semantics { contentDescription = cd }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .border(
+                    width = 1.8.dp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(6.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 12.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * Top-right three-dots menu (⋮) containing strictly navigation, tab, bookmark, and view-mode options:
+ * New Tab, Bookmarks, Desktop Site / Mobile Site, Full Screen, Reader Mode, and Reload.
  * Intentionally contains ZERO media, image, video, or blocklist toggles.
  */
 @Composable
@@ -653,6 +726,11 @@ private fun SafaOverflowMenuButton(
     isDesktopMode: Boolean,
     isFullScreen: Boolean,
     isReaderActive: Boolean,
+    canAddTab: Boolean,
+    isBookmarked: Boolean,
+    onNewTabClick: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onBookmarksClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onReloadOrStop: () -> Unit,
@@ -678,6 +756,113 @@ private fun SafaOverflowMenuButton(
             onDismissRequest = { expanded = false },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.action_new_tab),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.action_new_tab_urdu),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = NotoNaskhArabic,
+                                fontSize = 12.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.AddBox,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                enabled = canAddTab,
+                onClick = {
+                    expanded = false
+                    onNewTabClick()
+                },
+                modifier = Modifier.testTag("menu_new_tab_item")
+            )
+
+            if (!isHome && !isBlockedPage) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = stringResource(
+                                    if (isBookmarked) R.string.menu_remove_bookmark else R.string.menu_add_bookmark
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (isBookmarked) R.string.menu_remove_bookmark_urdu else R.string.menu_add_bookmark_urdu
+                                ),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = NotoNaskhArabic,
+                                    fontSize = 12.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                            contentDescription = null,
+                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onToggleBookmark()
+                    },
+                    modifier = Modifier.testTag("menu_toggle_bookmark_item")
+                )
+            }
+
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.menu_bookmarks),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.menu_bookmarks_urdu),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = NotoNaskhArabic,
+                                fontSize = 12.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Bookmarks,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onBookmarksClick()
+                },
+                modifier = Modifier.testTag("menu_bookmarks_item")
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
             DropdownMenuItem(
                 text = {
                     Column {

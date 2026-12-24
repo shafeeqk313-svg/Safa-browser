@@ -25,11 +25,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.HideImage
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,13 +65,21 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.browser.BrowserDataSerializer
 import com.example.browser.CuratedStudyLinks
+import com.example.browser.SavedBookmark
 import com.example.browser.StudyBookmark
+import com.example.browser.VisitedSite
 import com.example.ui.theme.NotoNaskhArabic
 
 @Composable
 fun SafaHomeScreen(
+    bookmarks: List<SavedBookmark>,
+    mostVisited: List<VisitedSite>,
     onSearchOrNavigate: (String) -> Unit,
+    onOpenAllBookmarks: () -> Unit,
+    onRemoveBookmark: (String) -> Unit,
+    onRemoveMostVisited: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -274,7 +285,110 @@ fun SafaHomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Most Visited sites (automatically tracked from safe visited websites)
+            if (mostVisited.isNotEmpty()) {
+                val topSites = remember(mostVisited) {
+                    mostVisited.take(BrowserDataSerializer.HOME_MOST_VISITED_LIMIT)
+                }
+                SectionHeaderRow(
+                    titleEn = stringResource(R.string.section_most_visited),
+                    titleUrdu = stringResource(R.string.section_most_visited_urdu)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    topSites.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { site ->
+                                HomeShortcutCard(
+                                    badge = BrowserDataSerializer.badgeFromTitleOrHost(site.title, site.host),
+                                    title = site.title,
+                                    subtitle = site.host,
+                                    isBookmark = false,
+                                    removeContentDescription = stringResource(R.string.cd_remove_most_visited),
+                                    onClick = { onSearchOrNavigate(site.url) },
+                                    onRemove = { onRemoveMostVisited(site.hostKey) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+            }
+
+            // Saved Bookmarks preview section
+            if (bookmarks.isNotEmpty()) {
+                val previewBookmarks = remember(bookmarks) {
+                    bookmarks.take(BrowserDataSerializer.HOME_BOOKMARKS_LIMIT)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.section_bookmarks),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = stringResource(R.string.section_bookmarks_urdu),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = NotoNaskhArabic,
+                                fontSize = 13.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(
+                        onClick = onOpenAllBookmarks,
+                        modifier = Modifier.testTag("home_see_all_bookmarks")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_see_all),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    previewBookmarks.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { bm ->
+                                HomeShortcutCard(
+                                    badge = BrowserDataSerializer.badgeFromTitleOrHost(bm.title, bm.host),
+                                    title = bm.title,
+                                    subtitle = bm.host,
+                                    isBookmark = true,
+                                    removeContentDescription = stringResource(R.string.cd_delete_bookmark),
+                                    onClick = { onSearchOrNavigate(bm.url) },
+                                    onRemove = { onRemoveBookmark(bm.url) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+            }
 
             // Curated text-only study links section
             Row(
@@ -485,6 +599,115 @@ private fun ProtectionInfoRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    titleEn: String,
+    titleUrdu: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = titleEn,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = titleUrdu,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = NotoNaskhArabic,
+                fontSize = 13.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun HomeShortcutCard(
+    badge: String,
+    title: String,
+    subtitle: String,
+    isBookmark: Boolean,
+    removeContentDescription: String,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isBookmark) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isBookmark) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bookmark,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = removeContentDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }

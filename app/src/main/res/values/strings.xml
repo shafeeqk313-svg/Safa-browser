@@ -74,4 +74,38 @@
     <string name="menu_exit_fullscreen">Exit full screen</string>
     <string name="menu_exit_fullscreen_urdu">فل اسکرین بند کریں</string>
     <string name="badge_desktop_active">Desktop</string>
+
+    <!-- Tabs -->
+    <string name="cd_tabs_button">Open tabs</string>
+    <string name="tabs_title">Open Tabs</string>
+    <string name="tabs_title_urdu">کھلے ہوئے ٹیبز</string>
+    <string name="action_new_tab">New tab</string>
+    <string name="action_new_tab_urdu">نیا ٹیب</string>
+    <string name="cd_close_tab">Close tab</string>
+    <string name="cd_close_sheet">Close</string>
+    <string name="tabs_limit_note">Maximum %1$d tabs open at once</string>
+    <string name="tab_new_title">New Tab</string>
+    <string name="tab_new_subtitle">Home · صفحہ اول</string>
+
+    <!-- Bookmarks & Most Visited -->
+    <string name="menu_add_bookmark">Add bookmark</string>
+    <string name="menu_add_bookmark_urdu">بک مارک میں شامل کریں</string>
+    <string name="menu_remove_bookmark">Remove bookmark</string>
+    <string name="menu_remove_bookmark_urdu">بک مارک سے ہٹائیں</string>
+    <string name="menu_bookmarks">Bookmarks</string>
+    <string name="menu_bookmarks_urdu">بک مارکس</string>
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="bookmarks_title_urdu">محفوظ بک مارکس</string>
+    <string name="bookmarks_empty_title">No bookmarks saved yet</string>
+    <string name="bookmarks_empty_desc">Open any website and tap the menu (⋮) → Add bookmark to save it here.</string>
+    <string name="bookmarks_empty_urdu">ابھی کوئی بک مارک محفوظ نہیں ہے۔ کسی ویب سائٹ کو محفوظ کرنے کے لیے مینو (⋮) سے بک مارک شامل کریں۔</string>
+    <string name="cd_open_in_new_tab">Open in new tab</string>
+    <string name="cd_delete_bookmark">Remove bookmark</string>
+    <string name="cd_remove_most_visited">Remove from most visited</string>
+    <string name="section_most_visited">Most Visited</string>
+    <string name="section_most_visited_urdu">زیادہ دیکھی گئیں</string>
+    <string name="section_bookmarks">Bookmarks</string>
+    <string name="section_bookmarks_urdu">بک مارکس</string>
+    <string name="action_see_all">See all</string>
+    <string name="label_visits_count">%1$d visits</string>
 </resources>

@@ -26,7 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +42,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.browser.BrowserStorage
 import com.example.browser.BrowserSurface
 import com.example.browser.ReaderUiState
 import com.example.browser.SafaBrowserViewModel
@@ -55,9 +60,11 @@ import com.example.ui.components.ExitFullScreenPill
 import com.example.ui.components.SafaBottomNavBar
 import com.example.ui.components.SafaCompactTopBar
 import com.example.ui.components.SafaWideTopBar
+import com.example.ui.screens.SafaBookmarksOverlay
 import com.example.ui.screens.SafaErrorScreen
 import com.example.ui.screens.SafaHomeScreen
 import com.example.ui.screens.SafaReaderScreen
+import com.example.ui.screens.SafaTabsOverlay
 import com.example.ui.theme.SafaBrowserTheme
 
 class MainActivity : ComponentActivity() {
@@ -78,24 +85,139 @@ private fun SafaBrowserApp(
 ) {
     val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val view = LocalView.current
 
-    val webView = remember(context) {
-        WebView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            applyPermanentSafaSettings()
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        }
+    val browserStorage = remember(context) {
+        BrowserStorage(context.applicationContext)
     }
-    val defaultUserAgent = remember(webView) {
-        webView.settings.userAgentString.orEmpty()
+    LaunchedEffect(browserStorage) {
+        browserViewModel.attachStorage(browserStorage)
     }
+
     val humanImageFilter = remember(context) {
         HumanImageFilter(context.applicationContext)
     }
-    val view = LocalView.current
+
+    val webViews = remember { mutableStateMapOf<Long, WebView>() }
+    val webViewClients = remember { mutableStateMapOf<Long, SafaWebViewClient>() }
+    var defaultUserAgent by remember { mutableStateOf("") }
+
+    val handleBackNavigation: () -> Unit = remember(browserViewModel, webViews) {
+        {
+            val state = browserViewModel.uiState.value
+            val activeWebView = webViews[state.activeTabId]
+            when {
+                state.isFullScreen -> browserViewModel.exitFullScreen()
+                state.isTabsSheetOpen -> browserViewModel.closeTabsSheet()
+                state.isBookmarksSheetOpen -> browserViewModel.closeBookmarksSheet()
+                state.readerState !is ReaderUiState.Closed -> browserViewModel.closeReader()
+                state.errorMessage != null -> {
+                    if (activeWebView?.canGoBack() == true) {
+                        browserViewModel.clearErrorForRetry(state.activeTabId)
+                        activeWebView.goBack()
+                    } else {
+                        browserViewModel.goHome(state.activeTabId)
+                    }
+                }
+                state.activeSurface == BrowserSurface.WEB && activeWebView?.canGoBack() == true -> {
+                    activeWebView.goBack()
+                    browserViewModel.syncHistoryFlags(activeWebView.canGoBack(), activeWebView.canGoForward())
+                }
+                state.activeSurface == BrowserSurface.WEB -> {
+                    browserViewModel.goHome(state.activeTabId)
+                }
+            }
+        }
+    }
+
+    val getOrCreateWebView: (Long) -> WebView = remember(context, browserViewModel, humanImageFilter) {
+        { tabId ->
+            webViews[tabId] ?: WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                applyPermanentSafaSettings()
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
+                val ua = settings.userAgentString.orEmpty()
+                if (defaultUserAgent.isEmpty() && ua.isNotEmpty()) {
+                    defaultUserAgent = ua
+                }
+
+                val client = SafaWebViewClient(
+                    callbacks = SafaWebViewCallbacks(
+                        onPageStarted = { url, isBlocked ->
+                            browserViewModel.onPageStarted(tabId, url, isBlocked)
+                        },
+                        onPageFinished = { url, title, canBack, canForward ->
+                            browserViewModel.onPageFinished(tabId, url, title, canBack, canForward)
+                        },
+                        onProgressChanged = { progress ->
+                            browserViewModel.onProgressChanged(tabId, progress)
+                        },
+                        onMediaBlocked = {
+                            browserViewModel.onMediaBlocked(tabId)
+                        },
+                        onDomainBlocked = { host ->
+                            browserViewModel.onDomainBlocked(tabId, host)
+                        },
+                        onMainFrameError = { url, desc ->
+                            browserViewModel.onMainFrameError(tabId, url, desc)
+                        },
+                        onInternalHomeRequested = {
+                            browserViewModel.goHome(tabId)
+                        },
+                        onInternalBackRequested = {
+                            handleBackNavigation()
+                        }
+                    ),
+                    humanImageFilter = humanImageFilter,
+                    currentUserAgent = ua
+                )
+
+                webViewClient = client
+                webChromeClient = SafaWebChromeClient(client) { progress ->
+                    browserViewModel.onProgressChanged(tabId, progress)
+                }
+
+                val tabIsDesktop = browserViewModel.uiState.value.tabs
+                    .firstOrNull { it.id == tabId }?.isDesktopMode == true
+                if (tabIsDesktop) {
+                    applyDesktopMode(true, defaultUserAgent.ifBlank { ua })
+                    client.currentUserAgent = settings.userAgentString.orEmpty()
+                }
+
+                webViewClients[tabId] = client
+                webViews[tabId] = this
+            }
+        }
+    }
+
+    val destroyTabWebView: (Long) -> Unit = remember(webViews, webViewClients) {
+        { tabId ->
+            webViewClients.remove(tabId)
+            webViews.remove(tabId)?.let { wv ->
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv.stopLoading()
+                wv.destroy()
+            }
+        }
+    }
+
+    // Ensure WebView cleanup and ML Kit detector release when leaving composition
+    DisposableEffect(Unit) {
+        onDispose {
+            humanImageFilter.close()
+            webViews.values.toList().forEach { wv ->
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv.stopLoading()
+                wv.destroy()
+            }
+            webViews.clear()
+            webViewClients.clear()
+        }
+    }
 
     // Toggle Android system bars cleanly when entering/exiting Full Screen mode
     LaunchedEffect(uiState.isFullScreen) {
@@ -110,13 +232,14 @@ private fun SafaBrowserApp(
         }
     }
 
-    val navigateSafely: (String) -> Unit = remember(webView, browserViewModel) {
-        { rawUrl ->
+    val navigateSafely: (Long, String) -> Unit = remember(browserViewModel, getOrCreateWebView) {
+        { tabId, rawUrl ->
+            val targetWebView = getOrCreateWebView(tabId)
             if (SafaSafetyPolicy.isBlockedDomain(rawUrl)) {
                 val host = SafaSafetyPolicy.extractHost(rawUrl) ?: rawUrl
-                browserViewModel.onDomainBlocked(host)
-                webView.stopLoading()
-                webView.loadDataWithBaseURL(
+                browserViewModel.onDomainBlocked(tabId, host)
+                targetWebView.stopLoading()
+                targetWebView.loadDataWithBaseURL(
                     SafaSafetyPolicy.INTERNAL_BLOCKED_BASE_URL,
                     BlockedPageHtml.build(host),
                     "text/html",
@@ -125,93 +248,34 @@ private fun SafaBrowserApp(
                 )
             } else {
                 val safeUrl = SafaSafetyPolicy.redirectSearchMediaToTextOnly(rawUrl) ?: rawUrl
-                webView.requestFocus()
-                webView.loadUrl(safeUrl, SafaSafetyPolicy.SAFE_REQUEST_HEADERS)
+                targetWebView.requestFocus()
+                targetWebView.loadUrl(safeUrl, SafaSafetyPolicy.SAFE_REQUEST_HEADERS)
             }
         }
     }
 
-    val onToggleDesktopMode: () -> Unit = remember(webView, browserViewModel, defaultUserAgent, navigateSafely) {
+    val onToggleDesktopMode: () -> Unit = remember(browserViewModel, getOrCreateWebView, webViewClients, navigateSafely) {
         {
+            val tabId = browserViewModel.uiState.value.activeTabId
             val nextDesktop = browserViewModel.toggleDesktopMode()
-            webView.applyDesktopMode(nextDesktop, defaultUserAgent)
+            val targetWebView = getOrCreateWebView(tabId)
+            val baseUa = defaultUserAgent.ifBlank { targetWebView.settings.userAgentString.orEmpty() }
+            targetWebView.applyDesktopMode(nextDesktop, baseUa)
+            webViewClients[tabId]?.currentUserAgent = targetWebView.settings.userAgentString.orEmpty()
             val state = browserViewModel.uiState.value
             if (state.activeSurface == BrowserSurface.WEB && !state.isBlockedDomainPage && state.currentUrl.isNotBlank()) {
                 val adaptedUrl = ViewportUrlAdapter.adapt(state.currentUrl, nextDesktop)
-                navigateSafely(adaptedUrl)
+                navigateSafely(tabId, adaptedUrl)
             }
         }
     }
 
-    val handleBackNavigation: () -> Unit = remember(webView, browserViewModel) {
-        {
-            val state = browserViewModel.uiState.value
-            when {
-                state.isFullScreen -> {
-                    browserViewModel.exitFullScreen()
-                }
-                state.readerState !is ReaderUiState.Closed -> {
-                    browserViewModel.closeReader()
-                }
-                state.errorMessage != null -> {
-                    if (webView.canGoBack()) {
-                        browserViewModel.clearErrorForRetry()
-                        webView.goBack()
-                    } else {
-                        browserViewModel.goHome()
-                    }
-                }
-                state.activeSurface == BrowserSurface.WEB && webView.canGoBack() -> {
-                    webView.goBack()
-                    browserViewModel.syncHistoryFlags(webView.canGoBack(), webView.canGoForward())
-                }
-                state.activeSurface == BrowserSurface.WEB -> {
-                    browserViewModel.goHome()
-                }
-            }
-        }
-    }
-
-    val webViewClient = remember(browserViewModel, humanImageFilter, defaultUserAgent) {
-        SafaWebViewClient(
-            callbacks = SafaWebViewCallbacks(
-                onPageStarted = { url, isBlocked -> browserViewModel.onPageStarted(url, isBlocked) },
-                onPageFinished = { url, title, canBack, canForward ->
-                    browserViewModel.onPageFinished(url, title, canBack, canForward)
-                },
-                onProgressChanged = { progress -> browserViewModel.onProgressChanged(progress) },
-                onMediaBlocked = { browserViewModel.onMediaBlocked() },
-                onDomainBlocked = { host -> browserViewModel.onDomainBlocked(host) },
-                onMainFrameError = { url, desc -> browserViewModel.onMainFrameError(url, desc) },
-                onInternalHomeRequested = { browserViewModel.goHome() },
-                onInternalBackRequested = { handleBackNavigation() }
-            ),
-            humanImageFilter = humanImageFilter,
-            currentUserAgent = defaultUserAgent
-        )
-    }
-
-    LaunchedEffect(uiState.isDesktopMode, webViewClient, webView) {
-        webViewClient.currentUserAgent = webView.settings.userAgentString.orEmpty()
-    }
-
-    DisposableEffect(webView, webViewClient, humanImageFilter) {
-        webView.webViewClient = webViewClient
-        webView.webChromeClient = SafaWebChromeClient(webViewClient) { progress ->
-            browserViewModel.onProgressChanged(progress)
-        }
-        onDispose {
-            humanImageFilter.close()
-            webView.stopLoading()
-            webView.destroy()
-        }
-    }
-
-    val openReaderMode: () -> Unit = remember(webView, browserViewModel) {
+    val openReaderMode: () -> Unit = remember(browserViewModel, getOrCreateWebView) {
         {
             if (browserViewModel.uiState.value.readerState is ReaderUiState.Closed) {
+                val activeWebView = getOrCreateWebView(browserViewModel.uiState.value.activeTabId)
                 browserViewModel.startReaderExtraction()
-                webView.evaluateJavascript(MediaBlockerScripts.EXTRACT_READER_TEXT_JS) { result ->
+                activeWebView.evaluateJavascript(MediaBlockerScripts.EXTRACT_READER_TEXT_JS) { result ->
                     browserViewModel.onReaderExtracted(result)
                 }
             } else {
@@ -222,45 +286,79 @@ private fun SafaBrowserApp(
 
     val onSubmitAddress: (String) -> Unit = remember(browserViewModel, navigateSafely) {
         { input ->
+            val tabId = browserViewModel.uiState.value.activeTabId
             val resolved = browserViewModel.resolveSubmittedAddress(input)
-            navigateSafely(resolved)
+            navigateSafely(tabId, resolved)
         }
     }
 
-    val onHomeClick: () -> Unit = remember(webView, browserViewModel) {
+    val onOpenInCurrentTab: (String) -> Unit = remember(browserViewModel, navigateSafely) {
+        { rawUrl ->
+            val tabId = browserViewModel.uiState.value.activeTabId
+            val resolved = browserViewModel.openQuickLink(rawUrl, tabId)
+            navigateSafely(tabId, resolved)
+        }
+    }
+
+    val onOpenInNewTab: (String) -> Unit = remember(browserViewModel, navigateSafely) {
+        { rawUrl ->
+            val newId = browserViewModel.createNewTab(rawUrl)
+            if (newId != null) {
+                val resolved = browserViewModel.openQuickLink(rawUrl, newId)
+                navigateSafely(newId, resolved)
+            }
+        }
+    }
+
+    val onCloseTab: (Long) -> Unit = remember(browserViewModel, destroyTabWebView) {
+        { tabId ->
+            val removedId = browserViewModel.closeTab(tabId)
+            if (removedId != null) {
+                destroyTabWebView(removedId)
+            }
+        }
+    }
+
+    val onHomeClick: () -> Unit = remember(browserViewModel, webViews) {
         {
-            webView.stopLoading()
-            browserViewModel.goHome()
+            val tabId = browserViewModel.uiState.value.activeTabId
+            webViews[tabId]?.stopLoading()
+            browserViewModel.goHome(tabId)
         }
     }
 
-    val onReloadOrStop: () -> Unit = remember(webView, browserViewModel, navigateSafely) {
+    val onReloadOrStop: () -> Unit = remember(browserViewModel, getOrCreateWebView, navigateSafely) {
         {
             val state = browserViewModel.uiState.value
+            val tabId = state.activeTabId
+            val activeWebView = getOrCreateWebView(tabId)
             if (state.isLoading) {
-                webView.stopLoading()
-                browserViewModel.onProgressChanged(100)
+                activeWebView.stopLoading()
+                browserViewModel.onProgressChanged(tabId, 100)
             } else if (state.errorMessage != null && !state.failingUrl.isNullOrBlank()) {
-                browserViewModel.clearErrorForRetry()
-                navigateSafely(state.failingUrl)
+                browserViewModel.clearErrorForRetry(tabId)
+                navigateSafely(tabId, state.failingUrl)
             } else if (!state.isBlockedDomainPage) {
-                webView.reload()
+                activeWebView.reload()
             }
         }
     }
 
-    val onForwardClick: () -> Unit = remember(webView, browserViewModel) {
+    val onForwardClick: () -> Unit = remember(browserViewModel, webViews) {
         {
-            if (webView.canGoForward()) {
-                webView.goForward()
-                browserViewModel.syncHistoryFlags(webView.canGoBack(), webView.canGoForward())
+            val activeWebView = webViews[browserViewModel.uiState.value.activeTabId]
+            if (activeWebView?.canGoForward() == true) {
+                activeWebView.goForward()
+                browserViewModel.syncHistoryFlags(activeWebView.canGoBack(), activeWebView.canGoForward())
             }
         }
     }
 
-    // Proper back-stack handling across Full Screen, Reader, Error, WebView history, and Home
+    // Back stack across Full Screen, Tabs, Bookmarks, Reader, Error, WebView history, and Home
     BackHandler(
         enabled = uiState.isFullScreen ||
+            uiState.isTabsSheetOpen ||
+            uiState.isBookmarksSheetOpen ||
             uiState.activeSurface == BrowserSurface.WEB ||
             uiState.readerState !is ReaderUiState.Closed ||
             uiState.errorMessage != null
@@ -270,149 +368,208 @@ private fun SafaBrowserApp(
 
     val isHome = uiState.activeSurface == BrowserSurface.HOME
     val isReaderActive = uiState.readerState !is ReaderUiState.Closed
+    val canAddTab = uiState.tabs.size < SafaBrowserViewModel.MAX_OPEN_TABS
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding()
-    ) {
-        val isWideScreen = maxWidth >= 600.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .imePadding()
+        ) {
+            val isWideScreen = maxWidth >= 600.dp
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            AnimatedVisibility(visible = !uiState.isFullScreen) {
-                if (isWideScreen) {
-                    SafaWideTopBar(
-                        addressText = uiState.addressBarInput,
-                        isFocused = uiState.isAddressBarFocused,
-                        isLoading = uiState.isLoading,
-                        progress = uiState.progress,
-                        blockedCount = uiState.blockedMediaCount,
-                        isBlockedPage = uiState.isBlockedDomainPage,
-                        isHome = isHome,
-                        canGoBack = uiState.canGoBack || uiState.activeSurface == BrowserSurface.WEB,
-                        canGoForward = uiState.canGoForward,
-                        isReaderActive = isReaderActive,
-                        isDesktopMode = uiState.isDesktopMode,
-                        isFullScreen = uiState.isFullScreen,
-                        onBack = handleBackNavigation,
-                        onForward = onForwardClick,
-                        onReloadOrStop = onReloadOrStop,
-                        onHome = onHomeClick,
-                        onReaderClick = openReaderMode,
-                        onToggleDesktopMode = onToggleDesktopMode,
-                        onToggleFullScreen = browserViewModel::toggleFullScreen,
-                        onAddressChange = browserViewModel::onAddressInputChanged,
-                        onFocusChange = browserViewModel::onAddressFocusChanged,
-                        onSubmitAddress = onSubmitAddress
-                    )
-                } else {
-                    SafaCompactTopBar(
-                        addressText = uiState.addressBarInput,
-                        isFocused = uiState.isAddressBarFocused,
-                        isLoading = uiState.isLoading,
-                        progress = uiState.progress,
-                        blockedCount = uiState.blockedMediaCount,
-                        isBlockedPage = uiState.isBlockedDomainPage,
-                        isHome = isHome,
-                        isDesktopMode = uiState.isDesktopMode,
-                        isFullScreen = uiState.isFullScreen,
-                        isReaderActive = isReaderActive,
-                        onAddressChange = browserViewModel::onAddressInputChanged,
-                        onFocusChange = browserViewModel::onAddressFocusChanged,
-                        onSubmitAddress = onSubmitAddress,
-                        onToggleDesktopMode = onToggleDesktopMode,
-                        onToggleFullScreen = browserViewModel::toggleFullScreen,
-                        onReloadOrStop = onReloadOrStop,
-                        onReaderClick = openReaderMode
-                    )
-                }
-            }
-
-            // Content Area — keeps WebView mounted so scroll & history survive Home/Reader switches
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                AndroidView(
-                    factory = { webView },
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isHome,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(150))
-                ) {
-                    SafaHomeScreen(
-                        onSearchOrNavigate = { input ->
-                            val resolved = browserViewModel.openQuickLink(input)
-                            navigateSafely(resolved)
-                        }
-                    )
-                }
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !isHome && uiState.errorMessage != null && !isReaderActive,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(150))
-                ) {
-                    SafaErrorScreen(
-                        errorDetail = uiState.errorMessage.orEmpty(),
-                        failingUrl = uiState.failingUrl,
-                        onRetry = {
-                            val target = uiState.failingUrl ?: uiState.currentUrl
-                            browserViewModel.clearErrorForRetry()
-                            if (target.isNotBlank()) navigateSafely(target)
-                        },
-                        onGoHome = onHomeClick
-                    )
-                }
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isReaderActive,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(150))
-                ) {
-                    SafaReaderScreen(
-                        readerState = uiState.readerState,
-                        fontSizeSp = uiState.readerFontSizeSp,
-                        onDecreaseFont = browserViewModel::decreaseReaderFont,
-                        onIncreaseFont = browserViewModel::increaseReaderFont,
-                        onClose = browserViewModel::closeReader
-                    )
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = uiState.isFullScreen,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(140)),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(16.dp)
-                ) {
-                    ExitFullScreenPill(onExit = browserViewModel::exitFullScreen)
-                }
-            }
-
-            if (!isWideScreen) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible = !uiState.isFullScreen) {
-                    SafaBottomNavBar(
-                        isHome = isHome,
-                        isLoading = uiState.isLoading,
-                        canGoBack = uiState.canGoBack || uiState.activeSurface == BrowserSurface.WEB,
-                        canGoForward = uiState.canGoForward,
-                        isBlockedPage = uiState.isBlockedDomainPage,
-                        isReaderActive = isReaderActive,
-                        onBack = handleBackNavigation,
-                        onForward = onForwardClick,
-                        onReloadOrStop = onReloadOrStop,
-                        onHome = onHomeClick,
-                        onReaderClick = openReaderMode
-                    )
+                    if (isWideScreen) {
+                        SafaWideTopBar(
+                            addressText = uiState.addressBarInput,
+                            isFocused = uiState.isAddressBarFocused,
+                            isLoading = uiState.isLoading,
+                            progress = uiState.progress,
+                            blockedCount = uiState.blockedMediaCount,
+                            isBlockedPage = uiState.isBlockedDomainPage,
+                            isHome = isHome,
+                            canGoBack = uiState.canGoBack || uiState.activeSurface == BrowserSurface.WEB,
+                            canGoForward = uiState.canGoForward,
+                            isReaderActive = isReaderActive,
+                            isDesktopMode = uiState.isDesktopMode,
+                            isFullScreen = uiState.isFullScreen,
+                            tabCount = uiState.tabs.size,
+                            canAddTab = canAddTab,
+                            isBookmarked = uiState.isCurrentPageBookmarked,
+                            onBack = handleBackNavigation,
+                            onForward = onForwardClick,
+                            onReloadOrStop = onReloadOrStop,
+                            onHome = onHomeClick,
+                            onReaderClick = openReaderMode,
+                            onTabsClick = browserViewModel::openTabsSheet,
+                            onNewTabClick = { browserViewModel.createNewTab() },
+                            onToggleBookmark = browserViewModel::toggleCurrentBookmark,
+                            onBookmarksClick = browserViewModel::openBookmarksSheet,
+                            onToggleDesktopMode = onToggleDesktopMode,
+                            onToggleFullScreen = browserViewModel::toggleFullScreen,
+                            onAddressChange = browserViewModel::onAddressInputChanged,
+                            onFocusChange = browserViewModel::onAddressFocusChanged,
+                            onSubmitAddress = onSubmitAddress
+                        )
+                    } else {
+                        SafaCompactTopBar(
+                            addressText = uiState.addressBarInput,
+                            isFocused = uiState.isAddressBarFocused,
+                            isLoading = uiState.isLoading,
+                            progress = uiState.progress,
+                            blockedCount = uiState.blockedMediaCount,
+                            isBlockedPage = uiState.isBlockedDomainPage,
+                            isHome = isHome,
+                            isDesktopMode = uiState.isDesktopMode,
+                            isFullScreen = uiState.isFullScreen,
+                            isReaderActive = isReaderActive,
+                            tabCount = uiState.tabs.size,
+                            canAddTab = canAddTab,
+                            isBookmarked = uiState.isCurrentPageBookmarked,
+                            onAddressChange = browserViewModel::onAddressInputChanged,
+                            onFocusChange = browserViewModel::onAddressFocusChanged,
+                            onSubmitAddress = onSubmitAddress,
+                            onTabsClick = browserViewModel::openTabsSheet,
+                            onNewTabClick = { browserViewModel.createNewTab() },
+                            onToggleBookmark = browserViewModel::toggleCurrentBookmark,
+                            onBookmarksClick = browserViewModel::openBookmarksSheet,
+                            onToggleDesktopMode = onToggleDesktopMode,
+                            onToggleFullScreen = browserViewModel::toggleFullScreen,
+                            onReloadOrStop = onReloadOrStop,
+                            onReaderClick = openReaderMode
+                        )
+                    }
+                }
+
+                // Content Area — keeps each tab's WebView alive in webViews map so scroll & login survive switching
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    key(uiState.activeTabId) {
+                        AndroidView(
+                            factory = {
+                                val wv = getOrCreateWebView(uiState.activeTabId)
+                                (wv.parent as? ViewGroup)?.removeView(wv)
+                                wv
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isHome,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150))
+                    ) {
+                        SafaHomeScreen(
+                            bookmarks = uiState.bookmarks,
+                            mostVisited = uiState.mostVisited,
+                            onSearchOrNavigate = onOpenInCurrentTab,
+                            onOpenAllBookmarks = browserViewModel::openBookmarksSheet,
+                            onRemoveBookmark = browserViewModel::removeBookmark,
+                            onRemoveMostVisited = browserViewModel::removeMostVisited
+                        )
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !isHome && uiState.errorMessage != null && !isReaderActive,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150))
+                    ) {
+                        SafaErrorScreen(
+                            errorDetail = uiState.errorMessage.orEmpty(),
+                            failingUrl = uiState.failingUrl,
+                            onRetry = {
+                                val tabId = uiState.activeTabId
+                                val target = uiState.failingUrl ?: uiState.currentUrl
+                                browserViewModel.clearErrorForRetry(tabId)
+                                if (target.isNotBlank()) navigateSafely(tabId, target)
+                            },
+                            onGoHome = onHomeClick
+                        )
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isReaderActive,
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(150))
+                    ) {
+                        SafaReaderScreen(
+                            readerState = uiState.readerState,
+                            fontSizeSp = uiState.readerFontSizeSp,
+                            onDecreaseFont = browserViewModel::decreaseReaderFont,
+                            onIncreaseFont = browserViewModel::increaseReaderFont,
+                            onClose = browserViewModel::closeReader
+                        )
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = uiState.isFullScreen,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(140)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(16.dp)
+                    ) {
+                        ExitFullScreenPill(onExit = browserViewModel::exitFullScreen)
+                    }
+                }
+
+                if (!isWideScreen) {
+                    AnimatedVisibility(visible = !uiState.isFullScreen) {
+                        SafaBottomNavBar(
+                            isHome = isHome,
+                            isLoading = uiState.isLoading,
+                            canGoBack = uiState.canGoBack || uiState.activeSurface == BrowserSurface.WEB,
+                            canGoForward = uiState.canGoForward,
+                            isBlockedPage = uiState.isBlockedDomainPage,
+                            isReaderActive = isReaderActive,
+                            onBack = handleBackNavigation,
+                            onForward = onForwardClick,
+                            onReloadOrStop = onReloadOrStop,
+                            onHome = onHomeClick,
+                            onReaderClick = openReaderMode
+                        )
+                    }
                 }
             }
+        }
+
+        // Open Tabs Switcher Overlay
+        androidx.compose.animation.AnimatedVisibility(
+            visible = uiState.isTabsSheetOpen,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140))
+        ) {
+            SafaTabsOverlay(
+                tabs = uiState.tabs,
+                activeTabId = uiState.activeTabId,
+                onSelectTab = browserViewModel::selectTab,
+                onCloseTab = onCloseTab,
+                onNewTab = { browserViewModel.createNewTab() },
+                onDismiss = browserViewModel::closeTabsSheet
+            )
+        }
+
+        // Bookmarks Manager Overlay
+        androidx.compose.animation.AnimatedVisibility(
+            visible = uiState.isBookmarksSheetOpen,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140))
+        ) {
+            SafaBookmarksOverlay(
+                bookmarks = uiState.bookmarks,
+                canOpenNewTab = canAddTab,
+                onOpenBookmark = onOpenInCurrentTab,
+                onOpenInNewTab = onOpenInNewTab,
+                onDeleteBookmark = browserViewModel::removeBookmark,
+                onDismiss = browserViewModel::closeBookmarksSheet
+            )
         }
     }
 }

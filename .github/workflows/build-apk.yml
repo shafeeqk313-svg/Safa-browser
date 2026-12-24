@@ -60,16 +60,59 @@ jobs:
           echo "Installed build-tools:"
           ls -la "$SDK_ROOT/build-tools" || true
 
+      - name: Restore cached fallback keystore (if repo keystore absent)
+        id: keystore-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-keystore/debug.keystore
+          key: safa-persistent-debug-keystore-v1
+
       - name: Prepare consistent signing keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore.base64 ] || [ ! -s debug.keystore.base64 ]; then
-            echo "ERROR: debug.keystore.base64 is missing or empty."
-            echo "Refusing to generate a random key because a different key prevents in-place APK updates."
-            exit 1
+          mkdir -p .ci-keystore
+          if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            if keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+              echo "Using repository debug.keystore.base64 (matches AI Studio)."
+            else
+              echo "WARNING: debug.keystore.base64 failed to decode; checking fallbacks."
+              rm -f debug.keystore
+            fi
           fi
-          tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
-          keytool -list -keystore debug.keystore -storepass android > /dev/null
-          echo "Restored consistent debug.keystore:"
+
+          if [ ! -f debug.keystore ] && [ -n "$SECRET_KEYSTORE_B64" ]; then
+            printf '%s' "$SECRET_KEYSTORE_B64" | tr -d '\r\n' | base64 -d > debug.keystore
+            if keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+              echo "Using GitHub Secret DEBUG_KEYSTORE_BASE64."
+            else
+              echo "WARNING: DEBUG_KEYSTORE_BASE64 secret failed to decode; checking cache."
+              rm -f debug.keystore
+            fi
+          fi
+
+          if [ ! -f debug.keystore ] && [ -f .ci-keystore/debug.keystore ]; then
+            if keytool -list -keystore .ci-keystore/debug.keystore -storepass android > /dev/null 2>&1; then
+              cp .ci-keystore/debug.keystore debug.keystore
+              echo "Using cached persistent CI debug.keystore."
+            fi
+          fi
+
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            cp debug.keystore .ci-keystore/debug.keystore
+            echo "Generated and cached persistent CI debug.keystore."
+          fi
+
           keytool -list -keystore debug.keystore -storepass android | grep -E "Alias|SHA-256" || true
 
       - name: Build Debug APK
