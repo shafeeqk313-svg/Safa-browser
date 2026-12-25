@@ -156,9 +156,6 @@ private fun SafaBrowserApp(
                         onProgressChanged = { progress ->
                             browserViewModel.onProgressChanged(tabId, progress)
                         },
-                        onMediaBlocked = {
-                            browserViewModel.onMediaBlocked(tabId)
-                        },
                         onDomainBlocked = { host ->
                             browserViewModel.onDomainBlocked(tabId, host)
                         },
@@ -387,7 +384,6 @@ private fun SafaBrowserApp(
                             isFocused = uiState.isAddressBarFocused,
                             isLoading = uiState.isLoading,
                             progress = uiState.progress,
-                            blockedCount = uiState.blockedMediaCount,
                             isBlockedPage = uiState.isBlockedDomainPage,
                             isHome = isHome,
                             canGoBack = uiState.canGoBack || uiState.activeSurface == BrowserSurface.WEB,
@@ -419,7 +415,6 @@ private fun SafaBrowserApp(
                             isFocused = uiState.isAddressBarFocused,
                             isLoading = uiState.isLoading,
                             progress = uiState.progress,
-                            blockedCount = uiState.blockedMediaCount,
                             isBlockedPage = uiState.isBlockedDomainPage,
                             isHome = isHome,
                             isDesktopMode = uiState.isDesktopMode,

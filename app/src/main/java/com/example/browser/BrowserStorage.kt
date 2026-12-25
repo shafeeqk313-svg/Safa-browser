@@ -162,9 +162,12 @@ object BrowserDataSerializer {
 
     private fun cleanLandingUrl(rawUrl: String, fallback: String, pathLower: String): String {
         val trimmed = rawUrl.trim().substringBefore('#')
-        // For DuckDuckGo HTML search result pages, store the clean SafeSearch root
+        // For Google or DuckDuckGo search result pages, store the clean SafeSearch root
+        if (trimmed.contains("google.", ignoreCase = true) && pathLower.startsWith("/search")) {
+            return SafaSafetyPolicy.DEFAULT_SEARCH_HOME_URL
+        }
         if (trimmed.contains("duckduckgo.com", ignoreCase = true)) {
-            return "${SafaSafetyPolicy.DEFAULT_SEARCH_BASE_URL}?kp=1&kl=us-en"
+            return "https://html.duckduckgo.com/html/?kp=1&kl=us-en"
         }
         // If it's a clean root path, prefer it over deep query-heavy pages
         return if (pathLower.isEmpty() || pathLower == "/") {

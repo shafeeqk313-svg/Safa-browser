@@ -27,9 +27,12 @@
     <string name="label_reader_mode_title">Reader Mode</string>
     <string name="label_reader_mode_urdu">آسان مطالعہ</string>
 
-    <string name="hint_address_bar">Search safely or enter URL…</string>
-    <string name="hint_home_search">Search web text-only or enter a website…</string>
-    <string name="hint_home_search_urdu">محفوظ تحریری تلاش کریں یا ویب سائٹ کا نام لکھیں</string>
+    <string name="hint_address_bar">Search Google or enter URL…</string>
+    <string name="hint_home_search">Search Google or enter a website…</string>
+    <string name="hint_home_search_urdu">گوگل پر محفوظ تلاش کریں یا ویب سائٹ کا نام لکھیں</string>
+    <string name="search_engine_google">Google</string>
+    <string name="search_engine_google_urdu">گوگل سرچ</string>
+    <string name="cd_safa_banner">Mount Safa background banner</string>
 
     <!-- Home Screen -->
     <string name="shield_status_badge">Permanent Protection Active</string>

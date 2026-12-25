@@ -14,7 +14,8 @@ import java.util.Locale
  */
 object SafaSafetyPolicy {
 
-    const val DEFAULT_SEARCH_BASE_URL = "https://html.duckduckgo.com/html/"
+    const val DEFAULT_SEARCH_BASE_URL = "https://www.google.com/search"
+    const val DEFAULT_SEARCH_HOME_URL = "https://www.google.com/?safe=active&hl=en"
     const val INTERNAL_BLOCKED_BASE_URL = "https://safa.local/blocked"
     const val INTERNAL_HOME_LINK = "safa://home"
     const val INTERNAL_BACK_LINK = "safa://back"
@@ -433,7 +434,7 @@ object SafaSafetyPolicy {
                 val safeTarget = redirectSearchMediaToTextOnly(continueUrl) ?: continueUrl
                 return if (safeTarget != rawUrl) safeTarget else null
             }
-            return DEFAULT_SEARCH_BASE_URL + "?kp=1&kl=us-en"
+            return DEFAULT_SEARCH_HOME_URL
         }
 
         // 2) Keep Wikipedia strictly in English or Urdu (never German, French, etc.)
@@ -480,15 +481,14 @@ object SafaSafetyPolicy {
             val isForeignGoogleDomain = host.startsWith("www.google.") && !host.endsWith(".google.com") && !host.endsWith(".google.com.pk")
             val needsLangFix = (currentHl != null && currentHl !in ALLOWED_GOOGLE_HL) ||
                 isForeignGoogleDomain ||
-                (pathLower == "/search" && queryTerm.isNotBlank() && (currentHl == null || currentLr == null))
+                (pathLower == "/search" && queryTerm.isNotBlank() && (currentHl == null || currentLr == null || params["safe"] != "active"))
 
             if (!isMediaPath && !hasMediaParam && !needsLangFix) return null
 
             val targetUrl = if (queryTerm.isNotBlank()) {
-                val hl = if (isUrduQuery) "ur" else "en"
-                "https://www.google.com/search?q=${encodeQuery(queryTerm)}&safe=active&udm=14&hl=$hl&lr=lang_en%7Clang_ur"
+                buildSearchUrl(queryTerm)
             } else {
-                DEFAULT_SEARCH_BASE_URL + "?kp=1&kl=us-en"
+                DEFAULT_SEARCH_HOME_URL
             }
             return if (normalizeComparable(targetUrl) != normalizeComparable(rawUrl)) targetUrl else null
         }
@@ -501,27 +501,27 @@ object SafaSafetyPolicy {
             val targetUrl = if (queryTerm.isNotBlank()) {
                 buildSearchUrl(queryTerm)
             } else {
-                "$DEFAULT_SEARCH_BASE_URL?kp=1&kl=us-en"
+                DEFAULT_SEARCH_HOME_URL
             }
             return if (normalizeComparable(targetUrl) != normalizeComparable(rawUrl)) targetUrl else null
         }
 
-        // Other search engines (Bing, Yahoo, Brave): redirect media searches to DuckDuckGo HTML EN/UR
+        // Other search engines (Bing, Yahoo, Brave): redirect media searches to Google SafeSearch EN/UR
         if (!isMediaPath && !hasMediaParam) return null
         val targetUrl = if (queryTerm.isNotBlank()) {
             buildSearchUrl(queryTerm)
         } else {
-            "$DEFAULT_SEARCH_BASE_URL?kp=1&kl=us-en"
+            DEFAULT_SEARCH_HOME_URL
         }
         return if (normalizeComparable(targetUrl) != normalizeComparable(rawUrl)) targetUrl else null
     }
 
     /**
-     * Converts raw address-bar text into a safe HTTPS URL or DuckDuckGo HTML text-only EN/UR search.
+     * Converts raw address-bar text into a safe HTTPS URL or Google SafeSearch text-only EN/UR search.
      */
     fun resolveUserInput(rawInput: String): String {
         val trimmed = rawInput.trim()
-        if (trimmed.isEmpty()) return "$DEFAULT_SEARCH_BASE_URL?kp=1&kl=us-en"
+        if (trimmed.isEmpty()) return DEFAULT_SEARCH_HOME_URL
 
         if (trimmed.startsWith("https://", ignoreCase = true)) {
             return redirectSearchMediaToTextOnly(trimmed) ?: trimmed
@@ -548,9 +548,9 @@ object SafaSafetyPolicy {
 
     fun buildSearchUrl(query: String): String {
         val cleanQuery = query.trim()
-        if (cleanQuery.isEmpty()) return "$DEFAULT_SEARCH_BASE_URL?kp=1&kl=us-en"
-        val region = if (containsUrduScript(cleanQuery)) "pk-en" else "us-en"
-        return "$DEFAULT_SEARCH_BASE_URL?q=${encodeQuery(cleanQuery)}&kp=1&kl=$region"
+        if (cleanQuery.isEmpty()) return DEFAULT_SEARCH_HOME_URL
+        val hl = if (containsUrduScript(cleanQuery)) "ur" else "en"
+        return "$DEFAULT_SEARCH_BASE_URL?q=${encodeQuery(cleanQuery)}&safe=active&udm=14&hl=$hl&lr=lang_en%7Clang_ur"
     }
 
     fun formatDisplayHost(url: String?): String {

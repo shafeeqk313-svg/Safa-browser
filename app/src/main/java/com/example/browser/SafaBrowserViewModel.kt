@@ -21,7 +21,6 @@ data class BrowserTabState(
     val progress: Int = 0,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
-    val blockedMediaCount: Int = 0,
     val isBlockedDomainPage: Boolean = false,
     val errorMessage: String? = null,
     val failingUrl: String? = null,
@@ -40,7 +39,6 @@ data class SafaBrowserUiState(
     val progress: Int = 0,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
-    val blockedMediaCount: Int = 0,
     val isBlockedDomainPage: Boolean = false,
     val errorMessage: String? = null,
     val failingUrl: String? = null,
@@ -111,7 +109,6 @@ class SafaBrowserViewModel : ViewModel() {
             progress = active.progress,
             canGoBack = active.canGoBack,
             canGoForward = active.canGoForward,
-            blockedMediaCount = active.blockedMediaCount,
             isBlockedDomainPage = active.isBlockedDomainPage,
             errorMessage = active.errorMessage,
             failingUrl = active.failingUrl,
@@ -170,8 +167,7 @@ class SafaBrowserViewModel : ViewModel() {
                     tab.copy(
                         activeSurface = BrowserSurface.WEB,
                         errorMessage = null,
-                        failingUrl = null,
-                        blockedMediaCount = 0
+                        failingUrl = null
                     )
                 } else tab
             }
@@ -199,8 +195,7 @@ class SafaBrowserViewModel : ViewModel() {
                         currentUrl = safeUrl,
                         errorMessage = null,
                         failingUrl = null,
-                        isBlockedDomainPage = false,
-                        blockedMediaCount = 0
+                        isBlockedDomainPage = false
                     )
                 } else tab
             }
@@ -419,8 +414,7 @@ class SafaBrowserViewModel : ViewModel() {
                 progress = if (isBlockedPage) 100 else 10,
                 isBlockedDomainPage = isBlockedPage,
                 errorMessage = null,
-                failingUrl = null,
-                blockedMediaCount = if (isBlockedPage) tab.blockedMediaCount else 0
+                failingUrl = null
             )
         }
     }
@@ -470,12 +464,6 @@ class SafaBrowserViewModel : ViewModel() {
                 progress = progress.coerceIn(0, 100),
                 isLoading = progress in 1..99
             )
-        }
-    }
-
-    fun onMediaBlocked(tabId: Long) {
-        updateTabById(tabId) { tab ->
-            tab.copy(blockedMediaCount = tab.blockedMediaCount + 1)
         }
     }
 

@@ -89,7 +89,6 @@ fun SafaCompactTopBar(
     isFocused: Boolean,
     isLoading: Boolean,
     progress: Int,
-    blockedCount: Int,
     isBlockedPage: Boolean,
     isHome: Boolean,
     isDesktopMode: Boolean,
@@ -138,11 +137,7 @@ fun SafaCompactTopBar(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Read-only permanent protection badge showing blocked media items count
-                if (!isHome && blockedCount > 0) {
-                    Spacer(modifier = Modifier.width(2.dp))
-                    BlockedCountPill(count = blockedCount)
-                }
+                // Media and human-image blocking run silently in the background without a counter pill
 
                 // Open tabs badge button
                 TabCountButton(count = tabCount, onClick = onTabsClick)
@@ -181,7 +176,6 @@ fun SafaWideTopBar(
     isFocused: Boolean,
     isLoading: Boolean,
     progress: Int,
-    blockedCount: Int,
     isBlockedPage: Boolean,
     isHome: Boolean,
     canGoBack: Boolean,
@@ -281,11 +275,6 @@ fun SafaWideTopBar(
                     onSubmit = onSubmitAddress,
                     modifier = Modifier.weight(1f)
                 )
-
-                if (!isHome && blockedCount > 0) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    BlockedCountPill(count = blockedCount)
-                }
 
                 Spacer(modifier = Modifier.width(6.dp))
 
@@ -501,35 +490,6 @@ private fun ReaderActionChip(
             text = stringResource(R.string.label_reader),
             style = MaterialTheme.typography.labelLarge,
             color = fg
-        )
-    }
-}
-
-@Composable
-private fun BlockedCountPill(count: Int) {
-    val cd = stringResource(R.string.cd_security_shield)
-    Row(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 10.dp)
-            .semantics { contentDescription = "$cd: $count" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Shield,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(15.dp)
-        )
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
         )
     }
 }

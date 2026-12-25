@@ -21,7 +21,6 @@ data class SafaWebViewCallbacks(
     val onPageStarted: (url: String, isBlockedPage: Boolean) -> Unit,
     val onPageFinished: (url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) -> Unit,
     val onProgressChanged: (progress: Int) -> Unit,
-    val onMediaBlocked: () -> Unit,
     val onDomainBlocked: (host: String) -> Unit,
     val onMainFrameError: (url: String, description: String) -> Unit,
     val onInternalHomeRequested: () -> Unit,
@@ -175,17 +174,12 @@ class SafaWebViewClient(
             ?.value
 
         if (SafaSafetyPolicy.shouldBlockRequest(url, accept, request.method, request.isForMainFrame)) {
-            view.post { callbacks.onMediaBlocked() }
             return emptyBlockedResponse()
         }
 
         if (SafaSafetyPolicy.shouldScanImageRequest(url, accept, request.method, request.isForMainFrame)) {
             val filter = humanImageFilter ?: return emptyBlockedResponse()
-            val result = filter.fetchAndFilterImage(url, headers, currentUserAgent)
-            if (result.wasBlocked) {
-                view.post { callbacks.onMediaBlocked() }
-            }
-            return result.response
+            return filter.fetchAndFilterImage(url, headers, currentUserAgent).response
         }
 
         return super.shouldInterceptRequest(view, request)
@@ -195,16 +189,11 @@ class SafaWebViewClient(
     override fun shouldInterceptRequest(view: WebView, url: String?): WebResourceResponse? {
         val target = url.orEmpty()
         if (SafaSafetyPolicy.shouldBlockRequest(target)) {
-            view.post { callbacks.onMediaBlocked() }
             return emptyBlockedResponse()
         }
         if (SafaSafetyPolicy.shouldScanImageRequest(target)) {
             val filter = humanImageFilter ?: return emptyBlockedResponse()
-            val result = filter.fetchAndFilterImage(target, emptyMap(), currentUserAgent)
-            if (result.wasBlocked) {
-                view.post { callbacks.onMediaBlocked() }
-            }
-            return result.response
+            return filter.fetchAndFilterImage(target, emptyMap(), currentUserAgent).response
         }
         return super.shouldInterceptRequest(view, target)
     }

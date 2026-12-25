@@ -131,13 +131,13 @@ class SafaSafetyPolicyTest {
 
         val redirectedDdg = SafaSafetyPolicy.redirectSearchMediaToTextOnly(ddgImages)
         assertEquals(
-            "https://html.duckduckgo.com/html/?q=space&kp=1&kl=us-en",
+            "https://www.google.com/search?q=space&safe=active&udm=14&hl=en&lr=lang_en%7Clang_ur",
             redirectedDdg
         )
         assertNull(SafaSafetyPolicy.redirectSearchMediaToTextOnly(redirectedDdg!!))
 
         assertEquals(
-            "https://html.duckduckgo.com/html/?q=algebra&kp=1&kl=us-en",
+            "https://www.google.com/search?q=algebra&safe=active&udm=14&hl=en&lr=lang_en%7Clang_ur",
             SafaSafetyPolicy.redirectSearchMediaToTextOnly(ddgVideos)
         )
     }
@@ -161,11 +161,11 @@ class SafaSafetyPolicyTest {
     @Test
     fun resolvesUserQueriesForEnglishAndUrdu() {
         assertEquals(
-            "https://html.duckduckgo.com/html/?q=solar+system&kp=1&kl=us-en",
+            "https://www.google.com/search?q=solar+system&safe=active&udm=14&hl=en&lr=lang_en%7Clang_ur",
             SafaSafetyPolicy.resolveUserInput("solar system")
         )
         assertTrue(
-            SafaSafetyPolicy.resolveUserInput("سائنس کیا ہے").contains("kl=pk-en")
+            SafaSafetyPolicy.resolveUserInput("سائنس کیا ہے").contains("safe=active&udm=14&hl=ur")
         )
         assertEquals(
             "https://en.wikipedia.org",

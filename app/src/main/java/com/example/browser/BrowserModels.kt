@@ -69,10 +69,10 @@ object CuratedStudyLinks {
             badge = "TB"
         ),
         StudyBookmark(
-            title = "DuckDuckGo Safe",
-            subtitle = "Pure text web search",
-            url = "https://html.duckduckgo.com/html/?kp=1&kl=us-en",
-            badge = "DD"
+            title = "Google Safe",
+            subtitle = "SafeSearch web search",
+            url = "https://www.google.com/?safe=active&hl=en",
+            badge = "G"
         )
     )
 }
