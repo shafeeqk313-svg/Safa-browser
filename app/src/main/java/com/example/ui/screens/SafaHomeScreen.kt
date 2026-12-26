@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.BrowserDataSerializer
 import com.example.browser.CuratedStudyLinks
+import com.example.browser.HomeShortcutItem
 import com.example.browser.SavedBookmark
 import com.example.browser.StudyBookmark
 import com.example.browser.VisitedSite
@@ -83,10 +84,12 @@ import com.example.ui.theme.NotoNaskhArabic
 
 @Composable
 fun SafaHomeScreen(
+    homeShortcuts: List<HomeShortcutItem>,
     bookmarks: List<SavedBookmark>,
     mostVisited: List<VisitedSite>,
     onSearchOrNavigate: (String) -> Unit,
     onOpenAllBookmarks: () -> Unit,
+    onRemoveShortcut: (String) -> Unit,
     onRemoveBookmark: (String) -> Unit,
     onRemoveMostVisited: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -350,6 +353,40 @@ fun SafaHomeScreen(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
+
+            // User-pinned Home Screen shortcuts (websites, Facebook groups, study pages)
+            if (homeShortcuts.isNotEmpty()) {
+                SectionHeaderRow(
+                    titleEn = stringResource(R.string.section_shortcuts),
+                    titleUrdu = stringResource(R.string.section_shortcuts_urdu)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    homeShortcuts.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { shortcut ->
+                                HomeShortcutCard(
+                                    badge = BrowserDataSerializer.badgeFromTitleOrHost(shortcut.title, shortcut.host),
+                                    title = shortcut.title,
+                                    subtitle = shortcut.host,
+                                    isBookmark = false,
+                                    removeContentDescription = stringResource(R.string.cd_remove_shortcut),
+                                    onClick = { onSearchOrNavigate(shortcut.url) },
+                                    onRemove = { onRemoveShortcut(shortcut.url) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+            }
 
             // Most Visited sites (automatically tracked from safe visited websites)
             if (mostVisited.isNotEmpty()) {

@@ -36,8 +36,10 @@ import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -104,6 +106,8 @@ fun SafaCompactTopBar(
     onNewTabClick: () -> Unit,
     onToggleBookmark: () -> Unit,
     onBookmarksClick: () -> Unit,
+    onDownloadsClick: () -> Unit,
+    onAddToHomeScreenClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onReloadOrStop: () -> Unit,
@@ -154,6 +158,8 @@ fun SafaCompactTopBar(
                     onNewTabClick = onNewTabClick,
                     onToggleBookmark = onToggleBookmark,
                     onBookmarksClick = onBookmarksClick,
+                    onDownloadsClick = onDownloadsClick,
+                    onAddToHomeScreenClick = onAddToHomeScreenClick,
                     onToggleDesktopMode = onToggleDesktopMode,
                     onToggleFullScreen = onToggleFullScreen,
                     onReloadOrStop = onReloadOrStop,
@@ -195,6 +201,8 @@ fun SafaWideTopBar(
     onNewTabClick: () -> Unit,
     onToggleBookmark: () -> Unit,
     onBookmarksClick: () -> Unit,
+    onDownloadsClick: () -> Unit,
+    onAddToHomeScreenClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onAddressChange: (String) -> Unit,
@@ -297,6 +305,8 @@ fun SafaWideTopBar(
                     onNewTabClick = onNewTabClick,
                     onToggleBookmark = onToggleBookmark,
                     onBookmarksClick = onBookmarksClick,
+                    onDownloadsClick = onDownloadsClick,
+                    onAddToHomeScreenClick = onAddToHomeScreenClick,
                     onToggleDesktopMode = onToggleDesktopMode,
                     onToggleFullScreen = onToggleFullScreen,
                     onReloadOrStop = onReloadOrStop,
@@ -691,6 +701,8 @@ private fun SafaOverflowMenuButton(
     onNewTabClick: () -> Unit,
     onToggleBookmark: () -> Unit,
     onBookmarksClick: () -> Unit,
+    onDownloadsClick: () -> Unit,
+    onAddToHomeScreenClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
     onReloadOrStop: () -> Unit,
@@ -818,6 +830,72 @@ private fun SafaOverflowMenuButton(
                 },
                 modifier = Modifier.testTag("menu_bookmarks_item")
             )
+
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.menu_downloads),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.menu_downloads_urdu),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = NotoNaskhArabic,
+                                fontSize = 12.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onDownloadsClick()
+                },
+                modifier = Modifier.testTag("menu_downloads_item")
+            )
+
+            if (!isHome && !isBlockedPage) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.menu_add_shortcut),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(R.string.menu_add_shortcut_urdu),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = NotoNaskhArabic,
+                                    fontSize = 12.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.AddToHomeScreen,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onAddToHomeScreenClick()
+                    },
+                    modifier = Modifier.testTag("menu_add_shortcut_item")
+                )
+            }
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),

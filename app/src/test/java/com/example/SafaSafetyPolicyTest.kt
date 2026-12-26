@@ -1,6 +1,10 @@
 package com.example
 
 import com.example.browser.BrowserDataSerializer
+import com.example.browser.DownloadPolicyHelper
+import com.example.browser.DownloadRecord
+import com.example.browser.DownloadStatus
+import com.example.browser.DownloadVerdict
 import com.example.browser.ViewportUrlAdapter
 import com.example.safety.BlockedPageHtml
 import com.example.safety.HumanImageClassifier
@@ -322,6 +326,77 @@ class SafaSafetyPolicyTest {
         val roundTripVisited = BrowserDataSerializer.parseVisited(BrowserDataSerializer.serializeVisited(visited))
         assertEquals(2, roundTripVisited.size)
         assertEquals("facebook.com", roundTripVisited.first().hostKey)
+    }
+
+    @Test
+    fun downloadAndShortcutHelpersEnforceSafetyAndRoundTrip() {
+        // Documents allowed
+        assertEquals(
+            DownloadVerdict.ALLOW_DOCUMENT,
+            DownloadPolicyHelper.classifyDownload("https://example.org/files/book.pdf", "application/pdf")
+        )
+        // Images MUST be scanned first by ML Kit
+        assertEquals(
+            DownloadVerdict.SCAN_IMAGE_FIRST,
+            DownloadPolicyHelper.classifyDownload("https://scontent.flhe3-1.fna.fbcdn.net/v/t39.30808-6/123", "image/jpeg")
+        )
+        assertEquals(
+            DownloadVerdict.SCAN_IMAGE_FIRST,
+            DownloadPolicyHelper.classifyDownload("https://example.org/flyer.png", null)
+        )
+        // Videos, audio, and blocked domains strictly refused
+        assertEquals(
+            DownloadVerdict.BLOCKED_DOMAIN,
+            DownloadPolicyHelper.classifyDownload("https://www.youtube.com/watch?v=abc", "text/html")
+        )
+        assertEquals(
+            DownloadVerdict.BLOCKED_VIDEO_OR_AUDIO,
+            DownloadPolicyHelper.classifyDownload("https://example.org/clip.mp4", "video/mp4")
+        )
+        assertEquals(
+            DownloadVerdict.BLOCKED_VIDEO_OR_AUDIO,
+            DownloadPolicyHelper.classifyDownload("https://example.org/stream", "audio/mpeg")
+        )
+
+        // Filename sanitization keeps clean extension and strips unsafe chars
+        assertEquals("my_file.pdf", DownloadPolicyHelper.sanitizeFileName("dir/my:file?.pdf", "pdf"))
+        assertEquals("poster.jpg", DownloadPolicyHelper.sanitizeFileName("poster", "jpg"))
+
+        // Download records JSON round-trip
+        val records = listOf(
+            DownloadRecord(
+                id = 10L,
+                fileName = "quran_notes.pdf",
+                url = "https://example.org/quran_notes.pdf",
+                mimeType = "application/pdf",
+                contentUri = "content://downloads/10",
+                status = DownloadStatus.COMPLETED,
+                createdAt = 1234L,
+                systemDownloadId = 77L
+            )
+        )
+        val parsedRecords = DownloadPolicyHelper.parseDownloads(DownloadPolicyHelper.serializeDownloads(records))
+        assertEquals(1, parsedRecords.size)
+        assertEquals("quran_notes.pdf", parsedRecords.first().fileName)
+        assertEquals(DownloadStatus.COMPLETED, parsedRecords.first().status)
+
+        // Home shortcuts reject blocked domains and round-trip cleanly
+        var shortcuts = DownloadPolicyHelper.addOrUpdateShortcut(
+            emptyList(),
+            "https://www.facebook.com/groups/studygroup",
+            "Study Group",
+            100L
+        )
+        shortcuts = DownloadPolicyHelper.addOrUpdateShortcut(
+            shortcuts,
+            "https://www.tiktok.com/@blocked",
+            "TikTok",
+            200L
+        )
+        assertEquals(1, shortcuts.size)
+        val parsedShortcuts = DownloadPolicyHelper.parseShortcuts(DownloadPolicyHelper.serializeShortcuts(shortcuts))
+        assertEquals(1, parsedShortcuts.size)
+        assertEquals("Study Group", parsedShortcuts.first().title)
     }
 
     @Test

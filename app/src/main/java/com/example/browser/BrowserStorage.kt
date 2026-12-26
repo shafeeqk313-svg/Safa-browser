@@ -259,7 +259,7 @@ object BrowserDataSerializer {
         }.sortedWith(compareByDescending<VisitedSite> { it.visitCount }.thenByDescending { it.lastVisitedAt })
     }
 
-    private fun escapeJsonString(value: String): String = buildString(value.length + 2) {
+    internal fun escapeJsonString(value: String): String = buildString(value.length + 2) {
         append('"')
         for (ch in value) {
             when (ch) {
@@ -281,7 +281,7 @@ object BrowserDataSerializer {
         append('"')
     }
 
-    private fun parseJsonObjectList(json: String): List<Map<String, String>> {
+    internal fun parseJsonObjectList(json: String): List<Map<String, String>> {
         return try {
             val parser = SimpleJsonParser(json)
             parser.parseArrayOfFlatObjects()
@@ -424,9 +424,27 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString(KEY_MOST_VISITED, BrowserDataSerializer.serializeVisited(items)).apply()
     }
 
+    fun loadDownloads(): List<DownloadRecord> {
+        return DownloadPolicyHelper.parseDownloads(prefs.getString(KEY_DOWNLOADS, null))
+    }
+
+    fun saveDownloads(items: List<DownloadRecord>) {
+        prefs.edit().putString(KEY_DOWNLOADS, DownloadPolicyHelper.serializeDownloads(items)).apply()
+    }
+
+    fun loadHomeShortcuts(): List<HomeShortcutItem> {
+        return DownloadPolicyHelper.parseShortcuts(prefs.getString(KEY_SHORTCUTS, null))
+    }
+
+    fun saveHomeShortcuts(items: List<HomeShortcutItem>) {
+        prefs.edit().putString(KEY_SHORTCUTS, DownloadPolicyHelper.serializeShortcuts(items)).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "safa_browser_data"
         private const val KEY_BOOKMARKS = "saved_bookmarks_json"
         private const val KEY_MOST_VISITED = "most_visited_json"
+        private const val KEY_DOWNLOADS = "downloads_history_json"
+        private const val KEY_SHORTCUTS = "home_shortcuts_json"
     }
 }

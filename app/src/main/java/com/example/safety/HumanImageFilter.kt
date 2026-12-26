@@ -204,6 +204,13 @@ class HumanImageFilter(context: Context) {
         val wasBlocked: Boolean
     )
 
+    sealed interface SafeImageDownloadResult {
+        data class Allowed(val mimeType: String, val bytes: ByteArray) : SafeImageDownloadResult
+        data object BlockedHuman : SafeImageDownloadResult
+        data object BlockedMedia : SafeImageDownloadResult
+        data object Failed : SafeImageDownloadResult
+    }
+
     private data class CachedImage(
         val mimeType: String,
         val bytes: ByteArray
@@ -390,6 +397,113 @@ class HumanImageFilter(context: Context) {
             return blockedResult()
         } catch (_: Exception) {
             return blockedResult()
+        } finally {
+            scanSemaphore.release()
+        }
+    }
+
+    /**
+     * Downloads and verifies a static image on a background thread through the same fail-closed
+     * ML Kit face & human-label pipeline before saving it to the user's Downloads folder.
+     */
+    fun fetchVerifiedSafeImageBytes(
+        rawUrl: String,
+        userAgent: String?,
+        referer: String? = null
+    ): SafeImageDownloadResult {
+        if (closed.get()) return SafeImageDownloadResult.Failed
+        val url = rawUrl.trim()
+        if (url.isEmpty() || !SafaSafetyPolicy.isAllowedWebScheme(url)) {
+            return SafeImageDownloadResult.Failed
+        }
+        if (SafaSafetyPolicy.isBlockedDomain(url)) {
+            return SafeImageDownloadResult.BlockedMedia
+        }
+
+        // Fast path: reuse verified cached bytes when the user downloads an image already on screen
+        val cachedVerdict = verdictCache.get(url)
+        if (cachedVerdict == true) {
+            return SafeImageDownloadResult.BlockedHuman
+        }
+        if (cachedVerdict == false) {
+            val cached = safeBytesCache.get(url)
+            if (cached != null) {
+                return SafeImageDownloadResult.Allowed(cached.mimeType, cached.bytes)
+            }
+        }
+
+        val acquired = try {
+            scanSemaphore.tryAcquire(5000L, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!acquired) return SafeImageDownloadResult.Failed
+
+        try {
+            if (closed.get()) return SafeImageDownloadResult.Failed
+            val headers = if (!referer.isNullOrBlank()) mapOf("Referer" to referer) else emptyMap()
+            val downloaded = downloadImageFollowingSafeRedirects(url, headers, userAgent)
+                ?: return SafeImageDownloadResult.Failed
+
+            val mimeType = downloaded.mimeType
+            val bytes = downloaded.bytes
+            if (mimeType.startsWith("video/") || mimeType.startsWith("audio/")) {
+                verdictCache.put(url, true)
+                return SafeImageDownloadResult.BlockedMedia
+            }
+            if (mimeType == "image/svg+xml") {
+                val safe = bytes.size <= MAX_SVG_BYTES &&
+                    HumanImageClassifier.isSvgSafe(String(bytes, Charsets.UTF_8))
+                verdictCache.put(url, !safe)
+                return if (safe) {
+                    cacheSafeIfEligible(url, mimeType, bytes)
+                    SafeImageDownloadResult.Allowed(mimeType, bytes)
+                } else {
+                    SafeImageDownloadResult.BlockedHuman
+                }
+            }
+            if (!mimeType.startsWith("image/")) {
+                return SafeImageDownloadResult.Failed
+            }
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+            val width = boundsOpts.outWidth
+            val height = boundsOpts.outHeight
+            if (width <= 0 || height <= 0) {
+                return SafeImageDownloadResult.Failed
+            }
+
+            if (HumanImageClassifier.isTinyIcon(width, height)) {
+                verdictCache.put(url, false)
+                cacheSafeIfEligible(url, mimeType, bytes)
+                return SafeImageDownloadResult.Allowed(mimeType, bytes)
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = HumanImageClassifier.computeInSampleSize(width, height)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                ?: return SafeImageDownloadResult.Failed
+
+            val containsHuman = try {
+                scanBitmapForHuman(bitmap)
+            } finally {
+                bitmap.recycle()
+            }
+
+            if (containsHuman == null) return SafeImageDownloadResult.Failed
+            verdictCache.put(url, containsHuman)
+            if (containsHuman) return SafeImageDownloadResult.BlockedHuman
+
+            cacheSafeIfEligible(url, mimeType, bytes)
+            return SafeImageDownloadResult.Allowed(mimeType, bytes)
+        } catch (_: OutOfMemoryError) {
+            return SafeImageDownloadResult.Failed
+        } catch (_: Exception) {
+            return SafeImageDownloadResult.Failed
         } finally {
             scanSemaphore.release()
         }

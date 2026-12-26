@@ -48,8 +48,11 @@ data class SafaBrowserUiState(
     val isFullScreen: Boolean = false,
     val isTabsSheetOpen: Boolean = false,
     val isBookmarksSheetOpen: Boolean = false,
+    val isDownloadsSheetOpen: Boolean = false,
     val bookmarks: List<SavedBookmark> = emptyList(),
     val mostVisited: List<VisitedSite> = emptyList(),
+    val downloads: List<DownloadRecord> = emptyList(),
+    val homeShortcuts: List<HomeShortcutItem> = emptyList(),
     val isCurrentPageBookmarked: Boolean = false
 ) {
     val activeTab: BrowserTabState
@@ -69,10 +72,14 @@ class SafaBrowserViewModel : ViewModel() {
         storage = browserStorage
         val loadedBookmarks = browserStorage.loadBookmarks()
         val loadedVisited = browserStorage.loadMostVisited()
+        val loadedDownloads = browserStorage.loadDownloads()
+        val loadedShortcuts = browserStorage.loadHomeShortcuts()
         _uiState.update { state ->
             state.copy(
                 bookmarks = loadedBookmarks,
                 mostVisited = loadedVisited,
+                downloads = loadedDownloads,
+                homeShortcuts = loadedShortcuts,
                 isCurrentPageBookmarked = isUrlBookmarkedForState(loadedBookmarks, state.activeTab)
             )
         }
@@ -341,6 +348,7 @@ class SafaBrowserViewModel : ViewModel() {
             it.copy(
                 isTabsSheetOpen = true,
                 isBookmarksSheetOpen = false,
+                isDownloadsSheetOpen = false,
                 isAddressBarFocused = false,
                 isFullScreen = false
             )
@@ -356,6 +364,7 @@ class SafaBrowserViewModel : ViewModel() {
             it.copy(
                 isBookmarksSheetOpen = true,
                 isTabsSheetOpen = false,
+                isDownloadsSheetOpen = false,
                 isAddressBarFocused = false,
                 isFullScreen = false
             )
@@ -364,6 +373,71 @@ class SafaBrowserViewModel : ViewModel() {
 
     fun closeBookmarksSheet() {
         _uiState.update { it.copy(isBookmarksSheetOpen = false) }
+    }
+
+    fun openDownloadsSheet() {
+        _uiState.update {
+            it.copy(
+                isDownloadsSheetOpen = true,
+                isTabsSheetOpen = false,
+                isBookmarksSheetOpen = false,
+                isAddressBarFocused = false,
+                isFullScreen = false
+            )
+        }
+    }
+
+    fun closeDownloadsSheet() {
+        _uiState.update { it.copy(isDownloadsSheetOpen = false) }
+    }
+
+    // --- Downloads & Home Screen Shortcuts ---
+
+    fun addDownloadRecord(record: DownloadRecord) {
+        val next = (listOf(record) + _uiState.value.downloads.filterNot { it.id == record.id })
+            .take(DownloadPolicyHelper.MAX_DOWNLOAD_RECORDS)
+        storage?.saveDownloads(next)
+        _uiState.update { it.copy(downloads = next) }
+    }
+
+    fun updateDownloadBySystemId(systemDownloadId: Long, status: DownloadStatus, contentUri: String) {
+        val current = _uiState.value.downloads
+        if (current.none { it.systemDownloadId == systemDownloadId }) return
+        val next = current.map { item ->
+            if (item.systemDownloadId == systemDownloadId) {
+                item.copy(
+                    status = status,
+                    contentUri = contentUri.ifBlank { item.contentUri }
+                )
+            } else {
+                item
+            }
+        }
+        storage?.saveDownloads(next)
+        _uiState.update { it.copy(downloads = next) }
+    }
+
+    fun removeDownloadRecord(id: Long) {
+        val next = _uiState.value.downloads.filterNot { it.id == id }
+        storage?.saveDownloads(next)
+        _uiState.update { it.copy(downloads = next) }
+    }
+
+    fun addHomeShortcut(url: String, title: String) {
+        val next = DownloadPolicyHelper.addOrUpdateShortcut(
+            existing = _uiState.value.homeShortcuts,
+            rawUrl = url,
+            rawTitle = title,
+            nowMs = System.currentTimeMillis()
+        )
+        storage?.saveHomeShortcuts(next)
+        _uiState.update { it.copy(homeShortcuts = next) }
+    }
+
+    fun removeHomeShortcut(url: String) {
+        val next = DownloadPolicyHelper.removeShortcut(_uiState.value.homeShortcuts, url)
+        storage?.saveHomeShortcuts(next)
+        _uiState.update { it.copy(homeShortcuts = next) }
     }
 
     // --- Bookmarks & Most Visited ---

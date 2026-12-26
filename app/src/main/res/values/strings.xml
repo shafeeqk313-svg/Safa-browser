@@ -111,4 +111,53 @@
     <string name="section_bookmarks_urdu">بک مارکس</string>
     <string name="action_see_all">See all</string>
     <string name="label_visits_count">%1$d visits</string>
+
+    <!-- Downloads -->
+    <string name="menu_downloads">Downloads</string>
+    <string name="menu_downloads_urdu">ڈاؤن لوڈز</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_title_urdu">ڈاؤن لوڈ کی گئی فائلیں</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_urdu">ابھی کوئی فائل یا تصویر ڈاؤن لوڈ نہیں کی گئی۔ کسی تصویر پر دیر تک دبا کر یا ڈاؤن لوڈ لنک پر ٹیپ کر کے محفوظ کریں۔</string>
+    <string name="downloads_empty_desc">Long-press any safe image or tap a file link (PDF, DOC, ZIP) to save it in Downloads/SafaBrowser.</string>
+    <string name="cd_delete_download">Remove download record</string>
+    <string name="cd_open_system_downloads">Open system Downloads</string>
+    <string name="action_download_image">Download image</string>
+    <string name="action_download_image_urdu">تصویر ڈاؤن لوڈ کریں</string>
+    <string name="action_download_link">Download file</string>
+    <string name="action_download_link_urdu">فائل ڈاؤن لوڈ کریں</string>
+    <string name="status_downloading">Downloading…</string>
+    <string name="status_completed">Saved</string>
+    <string name="status_failed">Failed</string>
+    <string name="msg_download_started">Download started · ڈاؤن لوڈ شروع ہو گیا</string>
+    <string name="msg_download_saved">Saved to Downloads/SafaBrowser · محفوظ ہو گیا</string>
+    <string name="msg_download_blocked_human">Human photo blocked · انسانی تصویر ڈاؤن لوڈ نہیں کی جا سکتی</string>
+    <string name="msg_download_blocked_media">Video/audio blocked · ویڈیو یا آڈیو ڈاؤن لوڈ نہیں ہو سکتی</string>
+    <string name="msg_download_blocked_domain">Blocked site · اس ویب سائٹ سے ڈاؤن لوڈ بند ہے</string>
+    <string name="msg_download_failed">Download failed · ڈاؤن لوڈ ناکام ہو گیا</string>
+    <string name="msg_download_permission_needed">Storage permission needed to save file</string>
+    <string name="msg_no_app_to_open">No app found to open this file</string>
+    <string name="action_open_file">Open</string>
+
+    <!-- Add to Home Screen Shortcuts -->
+    <string name="menu_add_shortcut">Add to Home screen</string>
+    <string name="menu_add_shortcut_urdu">ہوم اسکرین پر شامل کریں</string>
+    <string name="shortcut_dialog_title">Add to Home screen</string>
+    <string name="shortcut_dialog_title_urdu">ہوم اسکرین شارٹ کٹ بنائیں</string>
+    <string name="shortcut_name_label">Shortcut name · نام</string>
+    <string name="shortcut_opt_phone_home">Add to phone Home screen</string>
+    <string name="shortcut_opt_phone_home_urdu">فون کی ہوم اسکرین پر شارٹ کٹ</string>
+    <string name="shortcut_opt_safa_home">Pin on Safa Browser Home</string>
+    <string name="shortcut_opt_safa_home_urdu">صفا براؤزر کی ہوم اسکرین پر شامل کریں</string>
+    <string name="action_add">Add</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="section_shortcuts">Shortcuts</string>
+    <string name="section_shortcuts_urdu">میرے شارٹ کٹس</string>
+    <string name="cd_remove_shortcut">Remove shortcut</string>
+    <string name="msg_shortcut_added">Shortcut added · شارٹ کٹ شامل کر دیا گیا</string>
+    <string name="msg_shortcut_launcher_unsupported">Added to Safa Home (launcher pin not supported)</string>
+    <string name="long_press_title">Page Options</string>
+    <string name="long_press_title_urdu">اختیارات</string>
+    <string name="action_open_new_tab">Open in new tab</string>
+    <string name="action_open_new_tab_urdu">نئے ٹیب میں کھولیں</string>
 </resources>
