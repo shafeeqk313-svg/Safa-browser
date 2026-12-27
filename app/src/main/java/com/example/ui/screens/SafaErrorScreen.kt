@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.NotoNaskhArabic
+import com.example.ui.theme.SafaUrduNastaliq
 
 @Composable
 fun SafaErrorScreen(
@@ -90,7 +90,7 @@ fun SafaErrorScreen(
                 Text(
                     text = stringResource(R.string.error_title_urdu),
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = NotoNaskhArabic,
+                        fontFamily = SafaUrduNastaliq,
                         fontWeight = FontWeight.Bold,
                         fontSize = 22.sp
                     ),
@@ -108,7 +108,7 @@ fun SafaErrorScreen(
                 Text(
                     text = stringResource(R.string.error_offline_urdu),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = NotoNaskhArabic,
+                        fontFamily = SafaUrduNastaliq,
                         fontSize = 14.sp,
                         lineHeight = 22.sp
                     ),

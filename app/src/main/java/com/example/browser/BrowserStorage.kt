@@ -440,11 +440,20 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString(KEY_SHORTCUTS, DownloadPolicyHelper.serializeShortcuts(items)).apply()
     }
 
+    fun loadThemeKey(): String? {
+        return prefs.getString(KEY_THEME, null)
+    }
+
+    fun saveThemeKey(themeKey: String) {
+        prefs.edit().putString(KEY_THEME, themeKey).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "safa_browser_data"
         private const val KEY_BOOKMARKS = "saved_bookmarks_json"
         private const val KEY_MOST_VISITED = "most_visited_json"
         private const val KEY_DOWNLOADS = "downloads_history_json"
         private const val KEY_SHORTCUTS = "home_shortcuts_json"
+        private const val KEY_THEME = "appearance_theme_key"
     }
 }

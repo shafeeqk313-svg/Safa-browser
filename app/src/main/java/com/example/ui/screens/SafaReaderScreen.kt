@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,8 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.ReaderUiState
 import com.example.safety.SafaSafetyPolicy
-import com.example.ui.theme.NewsreaderFont
-import com.example.ui.theme.NotoNaskhArabic
+import com.example.ui.theme.SafaUrduNastaliq
 
 @Composable
 fun SafaReaderScreen(
@@ -222,8 +222,8 @@ fun SafaReaderScreen(
 
                 is ReaderUiState.Content -> {
                     val article = readerState.article
-                    val readerFont = if (article.isRtl) NotoNaskhArabic else NewsreaderFont
-                    val lineHeightMultiplier = if (article.isRtl) 1.9f else 1.65f
+                    val readerFont = if (article.isRtl) SafaUrduNastaliq else FontFamily.Default
+                    val lineHeightMultiplier = if (article.isRtl) 2.05f else 1.65f
                     val layoutDir = if (article.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
@@ -262,7 +262,7 @@ fun SafaReaderScreen(
                                     fontFamily = readerFont,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = (fontSizeSp + 8f).sp,
-                                    lineHeight = ((fontSizeSp + 8f) * if (article.isRtl) 1.55f else 1.28f).sp
+                                    lineHeight = ((fontSizeSp + 8f) * if (article.isRtl) 1.75f else 1.28f).sp
                                 ),
                                 color = MaterialTheme.colorScheme.onBackground
                             )
@@ -282,7 +282,7 @@ fun SafaReaderScreen(
                                                 fontFamily = readerFont,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = (fontSizeSp + 3f).sp,
-                                                lineHeight = ((fontSizeSp + 3f) * 1.4f).sp
+                                                lineHeight = ((fontSizeSp + 3f) * if (article.isRtl) 1.7f else 1.4f).sp
                                             ),
                                             color = MaterialTheme.colorScheme.onBackground
                                         )

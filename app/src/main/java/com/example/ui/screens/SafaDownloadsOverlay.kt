@@ -67,7 +67,7 @@ import com.example.R
 import com.example.browser.DownloadRecord
 import com.example.browser.DownloadStatus
 import com.example.safety.SafaSafetyPolicy
-import com.example.ui.theme.NotoNaskhArabic
+import com.example.ui.theme.SafaUrduNastaliq
 
 data class WebLongPressTarget(
     val imageUrl: String? = null,
@@ -111,7 +111,7 @@ fun SafaDownloadsOverlay(
                     Text(
                         text = stringResource(R.string.downloads_title_urdu),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = NotoNaskhArabic,
+                            fontFamily = SafaUrduNastaliq,
                             fontSize = 13.sp
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -175,7 +175,7 @@ fun SafaDownloadsOverlay(
                         Text(
                             text = stringResource(R.string.downloads_empty_urdu),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 lineHeight = 24.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -358,7 +358,7 @@ fun AddToHomeScreenDialog(
                 Text(
                     text = stringResource(R.string.shortcut_dialog_title_urdu),
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = NotoNaskhArabic,
+                        fontFamily = SafaUrduNastaliq,
                         fontSize = 13.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -445,7 +445,7 @@ private fun ShortcutOptionRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = NotoNaskhArabic,
+                    fontFamily = SafaUrduNastaliq,
                     fontSize = 12.sp
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -475,7 +475,7 @@ fun WebLongPressMenuDialog(
                 Text(
                     text = stringResource(R.string.long_press_title_urdu),
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = NotoNaskhArabic,
+                        fontFamily = SafaUrduNastaliq,
                         fontSize = 12.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -573,7 +573,7 @@ private fun LongPressActionRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = NotoNaskhArabic,
+                    fontFamily = SafaUrduNastaliq,
                     fontSize = 12.sp
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -2,6 +2,29 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+// Pure White & Crisp Black palette (DEFAULT) — spotless white ground, crisp black text everywhere
+val SafaPureWhite = Color(0xFFFFFFFF)
+val SafaPureWhiteSoft = Color(0xFFF3F3F3)
+val SafaPureWhiteElevated = Color(0xFFEBEBEB)
+val SafaPureBlack = Color(0xFF000000)
+val SafaPureBlackSoft = Color(0xFF1F1F1F)
+val SafaPureBlackOutline = Color(0xFFDCDCDC)
+val SafaPureBlackOutlineStrong = Color(0xFF707070)
+val SafaPureWhiteBronze = Color(0xFF4A3516)
+val SafaPureWhiteAmberBg = Color(0xFFF5F1EB)
+
+// Warm Paper / Sepia palette — calm book cream + deep espresso text
+val SafaSepiaBg = Color(0xFFFAF4EA)
+val SafaSepiaSurface = Color(0xFFFFFCF6)
+val SafaSepiaSurfaceSoft = Color(0xFFF2E9DA)
+val SafaSepiaSurfaceElevated = Color(0xFFE9DEC9)
+val SafaSepiaInk = Color(0xFF23180E)
+val SafaSepiaInkMuted = Color(0xFF56422F)
+val SafaSepiaPrimary = Color(0xFF7A4B1A)
+val SafaSepiaContainer = Color(0xFFEDE0CC)
+val SafaSepiaOutline = Color(0xFFD9CBB4)
+val SafaSepiaOutlineStrong = Color(0xFF9C8466)
+
 // Light palette — serene scholarly reading room (warm alabaster + deep emerald forest + muted bronze)
 val SafaEmerald = Color(0xFF0F5C4D)
 val SafaEmeraldDeep = Color(0xFF0B463A)

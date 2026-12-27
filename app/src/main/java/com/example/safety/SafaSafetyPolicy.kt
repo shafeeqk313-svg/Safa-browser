@@ -17,6 +17,7 @@ object SafaSafetyPolicy {
     const val DEFAULT_SEARCH_BASE_URL = "https://www.google.com/search"
     const val DEFAULT_SEARCH_HOME_URL = "https://www.google.com/?safe=active&hl=en"
     const val INTERNAL_BLOCKED_BASE_URL = "https://safa.local/blocked"
+    const val INTERNAL_URDU_FONT_URL = "https://safa.local/fonts/noto_nastaliq_urdu.ttf"
     const val INTERNAL_HOME_LINK = "safa://home"
     const val INTERNAL_BACK_LINK = "safa://back"
     const val MAX_INLINE_DATA_IMAGE_LENGTH = 512
@@ -235,8 +236,8 @@ object SafaSafetyPolicy {
         val lower = url.trim().lowercase(Locale.ROOT)
         if (lower.isEmpty()) return false
 
-        // Always allow our internal blocked confirmation page base
-        if (lower.startsWith(INTERNAL_BLOCKED_BASE_URL)) return false
+        // Always allow our internal blocked confirmation page and bundled Nastaliq font
+        if (lower.startsWith(INTERNAL_BLOCKED_BASE_URL) || lower == INTERNAL_URDU_FONT_URL) return false
 
         // Always block blocked social domains even on POST
         val host = extractHost(lower)

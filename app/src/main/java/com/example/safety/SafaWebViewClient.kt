@@ -103,7 +103,8 @@ fun WebView.applyDesktopMode(enabled: Boolean, defaultUserAgent: String) {
 class SafaWebViewClient(
     private val callbacks: SafaWebViewCallbacks,
     private val humanImageFilter: HumanImageFilter? = null,
-    @Volatile var currentUserAgent: String = ""
+    @Volatile var currentUserAgent: String = "",
+    private val urduFontBytesProvider: (() -> ByteArray?)? = null
 ) : WebViewClient() {
 
     private val fatalErrorCodes = setOf(
@@ -173,6 +174,10 @@ class SafaWebViewClient(
             .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
             ?.value
 
+        if (url.equals(SafaSafetyPolicy.INTERNAL_URDU_FONT_URL, ignoreCase = true)) {
+            return localUrduFontResponse() ?: emptyBlockedResponse()
+        }
+
         if (SafaSafetyPolicy.shouldBlockRequest(url, accept, request.method, request.isForMainFrame)) {
             return emptyBlockedResponse()
         }
@@ -188,6 +193,9 @@ class SafaWebViewClient(
     @Deprecated("Deprecated in Java")
     override fun shouldInterceptRequest(view: WebView, url: String?): WebResourceResponse? {
         val target = url.orEmpty()
+        if (target.equals(SafaSafetyPolicy.INTERNAL_URDU_FONT_URL, ignoreCase = true)) {
+            return localUrduFontResponse() ?: emptyBlockedResponse()
+        }
         if (SafaSafetyPolicy.shouldBlockRequest(target)) {
             return emptyBlockedResponse()
         }
@@ -196,6 +204,22 @@ class SafaWebViewClient(
             return filter.fetchAndFilterImage(target, emptyMap(), currentUserAgent).response
         }
         return super.shouldInterceptRequest(view, target)
+    }
+
+    private fun localUrduFontResponse(): WebResourceResponse? {
+        val bytes = urduFontBytesProvider?.invoke() ?: return null
+        val headers = mapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Cache-Control" to "public, max-age=31536000, immutable"
+        )
+        return WebResourceResponse(
+            "font/ttf",
+            null,
+            200,
+            "OK",
+            headers,
+            ByteArrayInputStream(bytes)
+        )
     }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {

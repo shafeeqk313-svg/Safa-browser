@@ -15,7 +15,17 @@ object MediaBlockerScripts {
             "display: none !important; visibility: hidden !important; " +
             "width: 0 !important; height: 0 !important; " +
             "max-width: 0 !important; max-height: 0 !important; " +
-            "opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; }"
+            "opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; } " +
+            "@font-face { font-family: \"SafaNastaliqUrdu\"; " +
+            "src: url(\"${SafaSafetyPolicy.INTERNAL_URDU_FONT_URL}\") format(\"truetype\"), " +
+            "local(\"Noto Nastaliq Urdu\"), local(\"Jameel Noori Nastaleeq\"); " +
+            "font-weight: 400 700; font-display: swap; " +
+            "unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; } " +
+            "body, p, h1, h2, h3, h4, h5, h6, li, blockquote, article, td, th, label, textarea, input { " +
+            "font-family: \"SafaNastaliqUrdu\", -apple-system, Roboto, sans-serif; } " +
+            "[lang=\"ur\"], [lang^=\"ur-\"], [dir=\"rtl\"] { " +
+            "font-family: \"SafaNastaliqUrdu\", \"Noto Nastaliq Urdu\", \"Jameel Noori Nastaleeq\", -apple-system, Roboto, sans-serif !important; " +
+            "line-height: 1.95 !important; }"
 
     /**
      * Injects permanent video/audio hiding stylesheet, blocks media playback,

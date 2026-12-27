@@ -40,9 +40,18 @@ object BlockedPageHtml {
                     --warn-ink: #E2B87E;
                   }
                 }
+                @font-face {
+                  font-family: "SafaNastaliqUrdu";
+                  src: url("${SafaSafetyPolicy.INTERNAL_URDU_FONT_URL}") format("truetype"),
+                       local("Noto Nastaliq Urdu"),
+                       local("Jameel Noori Nastaleeq");
+                  font-weight: 400 700;
+                  font-display: swap;
+                  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+                }
                 * { box-sizing: border-box; margin: 0; padding: 0; }
                 body {
-                  font-family: -apple-system, BlinkMacSystemFont, "Noto Naskh Arabic", "Segoe UI", Roboto, sans-serif;
+                  font-family: "SafaNastaliqUrdu", "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", -apple-system, Roboto, sans-serif;
                   background: var(--bg);
                   color: var(--ink);
                   min-height: 100vh;
@@ -73,8 +82,9 @@ object BlockedPageHtml {
                   direction: ltr;
                 }
                 .urdu-msg {
-                  font-size: 22px;
-                  line-height: 1.9;
+                  font-family: "SafaNastaliqUrdu", "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", sans-serif;
+                  font-size: 20px;
+                  line-height: 2.15;
                   font-weight: 700;
                   color: var(--ink);
                   margin-bottom: 14px;

@@ -91,6 +91,7 @@ import com.example.ui.screens.SafaErrorScreen
 import com.example.ui.screens.SafaHomeScreen
 import com.example.ui.screens.SafaReaderScreen
 import com.example.ui.screens.SafaTabsOverlay
+import com.example.ui.screens.SafaThemePickerDialog
 import com.example.ui.screens.WebLongPressMenuDialog
 import com.example.ui.screens.WebLongPressTarget
 import com.example.ui.theme.SafaBrowserTheme
@@ -120,11 +121,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         pendingShortcutUrl.value = SafaShortcutHelper.extractSafeShortcutUrl(intent)
         setContent {
-            SafaBrowserTheme {
+            val browserViewModel: SafaBrowserViewModel = viewModel()
+            val rootUiState by browserViewModel.uiState.collectAsStateWithLifecycle()
+            SafaBrowserTheme(themeOption = rootUiState.selectedTheme) {
                 val shortcutUrl by pendingShortcutUrl.collectAsStateWithLifecycle()
                 SafaBrowserApp(
                     incomingShortcutUrl = shortcutUrl,
-                    onConsumeShortcutUrl = { pendingShortcutUrl.value = null }
+                    onConsumeShortcutUrl = { pendingShortcutUrl.value = null },
+                    browserViewModel = browserViewModel
                 )
             }
         }
@@ -169,6 +173,13 @@ private fun SafaBrowserApp(
 
     val humanImageFilter = remember(context) {
         HumanImageFilter(context.applicationContext)
+    }
+    val urduFontBytes = remember(context) {
+        try {
+            context.applicationContext.resources.openRawResource(R.font.noto_nastaliq_urdu).use { it.readBytes() }
+        } catch (_: Exception) {
+            null
+        }
     }
     val downloadController = remember(context, humanImageFilter) {
         SafaDownloadController(context.applicationContext, humanImageFilter)
@@ -396,7 +407,8 @@ private fun SafaBrowserApp(
                         }
                     ),
                     humanImageFilter = humanImageFilter,
-                    currentUserAgent = ua
+                    currentUserAgent = ua,
+                    urduFontBytesProvider = { urduFontBytes }
                 )
 
                 webViewClient = client
@@ -700,6 +712,7 @@ private fun SafaBrowserApp(
                             onAddToHomeScreenClick = onAddCurrentPageShortcut,
                             onToggleDesktopMode = onToggleDesktopMode,
                             onToggleFullScreen = browserViewModel::toggleFullScreen,
+                            onThemeClick = browserViewModel::openThemeDialog,
                             onAddressChange = browserViewModel::onAddressInputChanged,
                             onFocusChange = browserViewModel::onAddressFocusChanged,
                             onSubmitAddress = onSubmitAddress
@@ -729,6 +742,7 @@ private fun SafaBrowserApp(
                             onAddToHomeScreenClick = onAddCurrentPageShortcut,
                             onToggleDesktopMode = onToggleDesktopMode,
                             onToggleFullScreen = browserViewModel::toggleFullScreen,
+                            onThemeClick = browserViewModel::openThemeDialog,
                             onReloadOrStop = onReloadOrStop,
                             onReaderClick = openReaderMode
                         )
@@ -955,6 +969,15 @@ private fun SafaBrowserApp(
                     shortcutDraft = null
                 },
                 onDismiss = { shortcutDraft = null }
+            )
+        }
+
+        // Appearance Theme Picker Dialog (Clean White & Black default + 3 additional themes)
+        if (uiState.isThemeDialogOpen) {
+            SafaThemePickerDialog(
+                selectedTheme = uiState.selectedTheme,
+                onSelectTheme = browserViewModel::selectTheme,
+                onDismiss = browserViewModel::closeThemeDialog
             )
         }
     }

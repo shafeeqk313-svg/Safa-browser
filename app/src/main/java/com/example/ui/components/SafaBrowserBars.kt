@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -83,7 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.NotoNaskhArabic
+import com.example.ui.theme.SafaUrduNastaliq
 
 @Composable
 fun SafaCompactTopBar(
@@ -110,6 +111,7 @@ fun SafaCompactTopBar(
     onAddToHomeScreenClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
+    onThemeClick: () -> Unit,
     onReloadOrStop: () -> Unit,
     onReaderClick: () -> Unit
 ) {
@@ -162,6 +164,7 @@ fun SafaCompactTopBar(
                     onAddToHomeScreenClick = onAddToHomeScreenClick,
                     onToggleDesktopMode = onToggleDesktopMode,
                     onToggleFullScreen = onToggleFullScreen,
+                    onThemeClick = onThemeClick,
                     onReloadOrStop = onReloadOrStop,
                     onReaderClick = onReaderClick
                 )
@@ -205,6 +208,7 @@ fun SafaWideTopBar(
     onAddToHomeScreenClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
+    onThemeClick: () -> Unit,
     onAddressChange: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
     onSubmitAddress: (String) -> Unit
@@ -309,6 +313,7 @@ fun SafaWideTopBar(
                     onAddToHomeScreenClick = onAddToHomeScreenClick,
                     onToggleDesktopMode = onToggleDesktopMode,
                     onToggleFullScreen = onToggleFullScreen,
+                    onThemeClick = onThemeClick,
                     onReloadOrStop = onReloadOrStop,
                     onReaderClick = onReaderClick
                 )
@@ -705,6 +710,7 @@ private fun SafaOverflowMenuButton(
     onAddToHomeScreenClick: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onToggleFullScreen: () -> Unit,
+    onThemeClick: () -> Unit,
     onReloadOrStop: () -> Unit,
     onReaderClick: () -> Unit
 ) {
@@ -739,7 +745,7 @@ private fun SafaOverflowMenuButton(
                         Text(
                             text = stringResource(R.string.action_new_tab_urdu),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 12.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -777,7 +783,7 @@ private fun SafaOverflowMenuButton(
                                     if (isBookmarked) R.string.menu_remove_bookmark_urdu else R.string.menu_add_bookmark_urdu
                                 ),
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = NotoNaskhArabic,
+                                    fontFamily = SafaUrduNastaliq,
                                     fontSize = 12.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -810,7 +816,7 @@ private fun SafaOverflowMenuButton(
                         Text(
                             text = stringResource(R.string.menu_bookmarks_urdu),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 12.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -842,7 +848,7 @@ private fun SafaOverflowMenuButton(
                         Text(
                             text = stringResource(R.string.menu_downloads_urdu),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 12.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -875,7 +881,7 @@ private fun SafaOverflowMenuButton(
                             Text(
                                 text = stringResource(R.string.menu_add_shortcut_urdu),
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = NotoNaskhArabic,
+                                    fontFamily = SafaUrduNastaliq,
                                     fontSize = 12.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -914,7 +920,7 @@ private fun SafaOverflowMenuButton(
                                 if (isDesktopMode) R.string.menu_desktop_site_urdu else R.string.menu_mobile_site_urdu
                             ),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 12.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -956,7 +962,7 @@ private fun SafaOverflowMenuButton(
                                 if (isFullScreen) R.string.menu_exit_fullscreen_urdu else R.string.menu_fullscreen_urdu
                             ),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 12.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -977,6 +983,38 @@ private fun SafaOverflowMenuButton(
                 modifier = Modifier.testTag("menu_fullscreen_item")
             )
 
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.menu_theme),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.menu_theme_urdu),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = SafaUrduNastaliq,
+                                fontSize = 12.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onThemeClick()
+                },
+                modifier = Modifier.testTag("menu_theme_item")
+            )
+
             if (!isHome && !isBlockedPage) {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
@@ -994,7 +1032,7 @@ private fun SafaOverflowMenuButton(
                             Text(
                                 text = stringResource(R.string.label_reader_mode_urdu),
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = NotoNaskhArabic,
+                                    fontFamily = SafaUrduNastaliq,
                                     fontSize = 12.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

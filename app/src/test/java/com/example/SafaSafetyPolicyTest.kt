@@ -9,6 +9,7 @@ import com.example.browser.ViewportUrlAdapter
 import com.example.safety.BlockedPageHtml
 import com.example.safety.HumanImageClassifier
 import com.example.safety.SafaSafetyPolicy
+import com.example.ui.theme.SafaThemeOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -406,5 +407,17 @@ class SafaSafetyPolicyTest {
         assertFalse(html.contains("<script>alert(1)</script>"))
         assertTrue(html.contains("&lt;script&gt;"))
         assertNotNull(SafaSafetyPolicy.extractHost("https://m.youtube.com/watch?v=1"))
+    }
+
+    @Test
+    fun themeOptionDefaultsToPureWhiteAndParsesKeys() {
+        assertEquals(SafaThemeOption.PURE_WHITE, SafaThemeOption.fromStorageKey(null))
+        assertEquals(SafaThemeOption.PURE_WHITE, SafaThemeOption.fromStorageKey("unknown_theme"))
+        assertEquals(SafaThemeOption.PURE_WHITE, SafaThemeOption.fromStorageKey("pure_white"))
+        assertEquals(SafaThemeOption.EMERALD_LIGHT, SafaThemeOption.fromStorageKey("emerald_light"))
+        assertEquals(SafaThemeOption.WARM_SEPIA, SafaThemeOption.fromStorageKey("warm_sepia"))
+        assertEquals(SafaThemeOption.MIDNIGHT_DARK, SafaThemeOption.fromStorageKey("midnight_dark"))
+        assertFalse(SafaThemeOption.PURE_WHITE.isDark)
+        assertTrue(SafaThemeOption.MIDNIGHT_DARK.isDark)
     }
 }

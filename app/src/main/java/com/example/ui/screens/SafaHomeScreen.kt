@@ -80,7 +80,7 @@ import com.example.browser.HomeShortcutItem
 import com.example.browser.SavedBookmark
 import com.example.browser.StudyBookmark
 import com.example.browser.VisitedSite
-import com.example.ui.theme.NotoNaskhArabic
+import com.example.ui.theme.SafaUrduNastaliq
 
 @Composable
 fun SafaHomeScreen(
@@ -99,30 +99,33 @@ fun SafaHomeScreen(
     val glowColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     val warmGlow = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
     val bgColor = MaterialTheme.colorScheme.background
+    val drawAmbientGlow = bgColor != Color.White
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(bgColor)
             .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glowColor, Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.08f),
-                        radius = size.width * 0.72f
-                    ),
-                    radius = size.width * 0.72f,
-                    center = Offset(size.width * 0.85f, size.height * 0.08f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(warmGlow, Color.Transparent),
-                        center = Offset(size.width * 0.12f, size.height * 0.42f),
-                        radius = size.width * 0.55f
-                    ),
-                    radius = size.width * 0.55f,
-                    center = Offset(size.width * 0.12f, size.height * 0.42f)
-                )
+                if (drawAmbientGlow) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.08f),
+                            radius = size.width * 0.72f
+                        ),
+                        radius = size.width * 0.72f,
+                        center = Offset(size.width * 0.85f, size.height * 0.08f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(warmGlow, Color.Transparent),
+                            center = Offset(size.width * 0.12f, size.height * 0.42f),
+                            radius = size.width * 0.55f
+                        ),
+                        radius = size.width * 0.55f,
+                        center = Offset(size.width * 0.12f, size.height * 0.42f)
+                    )
+                }
             },
         contentAlignment = Alignment.TopCenter
     ) {
@@ -179,7 +182,7 @@ fun SafaHomeScreen(
                     Text(
                         text = stringResource(R.string.app_name_urdu),
                         style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = NotoNaskhArabic,
+                            fontFamily = SafaUrduNastaliq,
                             fontWeight = FontWeight.Bold,
                             fontSize = 32.sp,
                             lineHeight = 44.sp
@@ -202,7 +205,7 @@ fun SafaHomeScreen(
                     Text(
                         text = stringResource(R.string.app_tagline_urdu),
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = NotoNaskhArabic,
+                            fontFamily = SafaUrduNastaliq,
                             fontSize = 14.sp,
                             lineHeight = 22.sp
                         ),
@@ -345,7 +348,7 @@ fun SafaHomeScreen(
                 Text(
                     text = stringResource(R.string.search_engine_google_urdu),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = NotoNaskhArabic,
+                        fontFamily = SafaUrduNastaliq,
                         fontSize = 12.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -447,7 +450,7 @@ fun SafaHomeScreen(
                         Text(
                             text = stringResource(R.string.section_bookmarks_urdu),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 13.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -505,7 +508,7 @@ fun SafaHomeScreen(
                 Text(
                     text = stringResource(R.string.section_quick_study_urdu),
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = NotoNaskhArabic,
+                        fontFamily = SafaUrduNastaliq,
                         fontSize = 13.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -634,7 +637,7 @@ private fun StudyLinkCard(
                         text = item.title,
                         style = if (item.isRtl) {
                             MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 15.sp,
                                 lineHeight = 22.sp
                             )
@@ -649,7 +652,7 @@ private fun StudyLinkCard(
                         text = item.subtitle,
                         style = if (item.isRtl) {
                             MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 fontSize = 12.sp
                             )
                         } else {
@@ -722,7 +725,7 @@ private fun SectionHeaderRow(
         Text(
             text = titleUrdu,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = NotoNaskhArabic,
+                fontFamily = SafaUrduNastaliq,
                 fontSize = 13.sp
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant

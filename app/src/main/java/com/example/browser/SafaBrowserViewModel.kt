@@ -2,6 +2,7 @@ package com.example.browser
 
 import androidx.lifecycle.ViewModel
 import com.example.safety.SafaSafetyPolicy
+import com.example.ui.theme.SafaThemeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +50,8 @@ data class SafaBrowserUiState(
     val isTabsSheetOpen: Boolean = false,
     val isBookmarksSheetOpen: Boolean = false,
     val isDownloadsSheetOpen: Boolean = false,
+    val isThemeDialogOpen: Boolean = false,
+    val selectedTheme: SafaThemeOption = SafaThemeOption.PURE_WHITE,
     val bookmarks: List<SavedBookmark> = emptyList(),
     val mostVisited: List<VisitedSite> = emptyList(),
     val downloads: List<DownloadRecord> = emptyList(),
@@ -74,8 +77,10 @@ class SafaBrowserViewModel : ViewModel() {
         val loadedVisited = browserStorage.loadMostVisited()
         val loadedDownloads = browserStorage.loadDownloads()
         val loadedShortcuts = browserStorage.loadHomeShortcuts()
+        val loadedTheme = SafaThemeOption.fromStorageKey(browserStorage.loadThemeKey())
         _uiState.update { state ->
             state.copy(
+                selectedTheme = loadedTheme,
                 bookmarks = loadedBookmarks,
                 mostVisited = loadedVisited,
                 downloads = loadedDownloads,
@@ -389,6 +394,27 @@ class SafaBrowserViewModel : ViewModel() {
 
     fun closeDownloadsSheet() {
         _uiState.update { it.copy(isDownloadsSheetOpen = false) }
+    }
+
+    fun openThemeDialog() {
+        _uiState.update {
+            it.copy(
+                isThemeDialogOpen = true,
+                isTabsSheetOpen = false,
+                isBookmarksSheetOpen = false,
+                isDownloadsSheetOpen = false,
+                isAddressBarFocused = false
+            )
+        }
+    }
+
+    fun closeThemeDialog() {
+        _uiState.update { it.copy(isThemeDialogOpen = false) }
+    }
+
+    fun selectTheme(theme: SafaThemeOption) {
+        storage?.saveThemeKey(theme.storageKey)
+        _uiState.update { it.copy(selectedTheme = theme) }
     }
 
     // --- Downloads & Home Screen Shortcuts ---

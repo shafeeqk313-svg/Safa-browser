@@ -61,7 +61,7 @@ import com.example.browser.BrowserTabState
 import com.example.browser.SafaBrowserViewModel
 import com.example.browser.SavedBookmark
 import com.example.safety.SafaSafetyPolicy
-import com.example.ui.theme.NotoNaskhArabic
+import com.example.ui.theme.SafaUrduNastaliq
 
 @Composable
 fun SafaTabsOverlay(
@@ -103,7 +103,7 @@ fun SafaTabsOverlay(
                     Text(
                         text = stringResource(R.string.tabs_title_urdu),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = NotoNaskhArabic,
+                            fontFamily = SafaUrduNastaliq,
                             fontSize = 13.sp
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -363,7 +363,7 @@ fun SafaBookmarksOverlay(
                     Text(
                         text = stringResource(R.string.bookmarks_title_urdu),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = NotoNaskhArabic,
+                            fontFamily = SafaUrduNastaliq,
                             fontSize = 13.sp
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -417,7 +417,7 @@ fun SafaBookmarksOverlay(
                         Text(
                             text = stringResource(R.string.bookmarks_empty_urdu),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = NotoNaskhArabic,
+                                fontFamily = SafaUrduNastaliq,
                                 lineHeight = 24.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
