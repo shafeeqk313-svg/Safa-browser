@@ -8,6 +8,7 @@ import com.example.browser.DownloadVerdict
 import com.example.browser.ViewportUrlAdapter
 import com.example.safety.BlockedPageHtml
 import com.example.safety.HumanImageClassifier
+import com.example.safety.MediaBlockerScripts
 import com.example.safety.SafaSafetyPolicy
 import com.example.ui.theme.SafaThemeOption
 import org.junit.Assert.assertEquals
@@ -419,5 +420,16 @@ class SafaSafetyPolicyTest {
         assertEquals(SafaThemeOption.MIDNIGHT_DARK, SafaThemeOption.fromStorageKey("midnight_dark"))
         assertFalse(SafaThemeOption.PURE_WHITE.isDark)
         assertTrue(SafaThemeOption.MIDNIGHT_DARK.isDark)
+    }
+
+    @Test
+    fun urduWebViewFontInjectorUsesCspSafeFontFaceAndUrduTagger() {
+        val loaderJs = MediaBlockerScripts.buildUrduFontFaceLoaderJs("AAAA")
+        assertTrue(loaderJs.contains("new FontFace('SafaNastaliqUrdu'"))
+        assertTrue(loaderJs.contains("document.fonts.add(face)"))
+        assertTrue(loaderJs.contains("unicodeRange"))
+        assertTrue(MediaBlockerScripts.INJECT_MEDIA_BLOCKER_JS.contains("safa-urdu-text"))
+        assertTrue(MediaBlockerScripts.INJECT_MEDIA_BLOCKER_JS.contains("tagUrduElements"))
+        assertTrue(MediaBlockerScripts.INJECT_MEDIA_BLOCKER_JS.contains("[dir=\\\"auto\\\"]"))
     }
 }

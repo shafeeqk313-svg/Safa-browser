@@ -104,7 +104,8 @@ class SafaWebViewClient(
     private val callbacks: SafaWebViewCallbacks,
     private val humanImageFilter: HumanImageFilter? = null,
     @Volatile var currentUserAgent: String = "",
-    private val urduFontBytesProvider: (() -> ByteArray?)? = null
+    private val urduFontBytesProvider: (() -> ByteArray?)? = null,
+    private val urduFontBase64Provider: (() -> String?)? = null
 ) : WebViewClient() {
 
     private val fatalErrorCodes = setOf(
@@ -318,6 +319,24 @@ class SafaWebViewClient(
 
     fun injectMediaBlocker(view: WebView) {
         view.evaluateJavascript(MediaBlockerScripts.INJECT_MEDIA_BLOCKER_JS, null)
+        ensureUrduFontLoaded(view)
+    }
+
+    /**
+     * Checks via a tiny JS probe whether SafaNastaliqUrdu is already registered in this
+     * document. Only transfers the base64 font payload once per document lifecycle.
+     */
+    private fun ensureUrduFontLoaded(view: WebView) {
+        val b64 = urduFontBase64Provider?.invoke() ?: return
+        if (b64.isBlank()) return
+        view.evaluateJavascript(
+            "(function(){return window.__safaUrduFontState||'none';})()"
+        ) { state ->
+            val clean = state?.trim()?.trim('"') ?: "none"
+            if (clean == "none" || clean == "retry" || clean == "null") {
+                view.evaluateJavascript(MediaBlockerScripts.buildUrduFontFaceLoaderJs(b64), null)
+            }
+        }
     }
 
     private fun emptyBlockedResponse(): WebResourceResponse =

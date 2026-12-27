@@ -16,16 +16,22 @@ object MediaBlockerScripts {
             "width: 0 !important; height: 0 !important; " +
             "max-width: 0 !important; max-height: 0 !important; " +
             "opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; } " +
-            "@font-face { font-family: \"SafaNastaliqUrdu\"; " +
-            "src: url(\"${SafaSafetyPolicy.INTERNAL_URDU_FONT_URL}\") format(\"truetype\"), " +
-            "local(\"Noto Nastaliq Urdu\"), local(\"Jameel Noori Nastaleeq\"); " +
+            "@font-face { font-family: \"SafaLocalNastaliq\"; " +
+            "src: local(\"Noto Nastaliq Urdu\"), local(\"Jameel Noori Nastaleeq\"); " +
             "font-weight: 400 700; font-display: swap; " +
             "unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; } " +
             "body, p, h1, h2, h3, h4, h5, h6, li, blockquote, article, td, th, label, textarea, input { " +
-            "font-family: \"SafaNastaliqUrdu\", -apple-system, Roboto, sans-serif; } " +
-            "[lang=\"ur\"], [lang^=\"ur-\"], [dir=\"rtl\"] { " +
-            "font-family: \"SafaNastaliqUrdu\", \"Noto Nastaliq Urdu\", \"Jameel Noori Nastaleeq\", -apple-system, Roboto, sans-serif !important; " +
-            "line-height: 1.95 !important; }"
+            "font-family: \"SafaNastaliqUrdu\", \"SafaLocalNastaliq\", \"Noto Nastaliq Urdu\", \"Jameel Noori Nastaleeq\", Roboto, -apple-system, Arial, sans-serif; } " +
+            "[lang=\"ur\"]:not(i):not(svg):not([class*=\"icon\"]):not([class*=\"glyph\"]), " +
+            "[lang^=\"ur-\"]:not(i):not(svg):not([class*=\"icon\"]):not([class*=\"glyph\"]), " +
+            "[lang=\"ar\"]:not(i):not(svg):not([class*=\"icon\"]):not([class*=\"glyph\"]), " +
+            "[dir=\"rtl\"]:not(i):not(svg):not([class*=\"icon\"]):not([class*=\"glyph\"]), " +
+            "[dir=\"auto\"]:not(i):not(svg):not([class*=\"icon\"]):not([class*=\"glyph\"]), " +
+            ".safa-urdu-text, " +
+            ".safa-urdu-text *:not(i):not(svg):not([class*=\"icon\"]):not([class*=\"glyph\"]):not(.fa):not(.material-icons) { " +
+            "font-family: \"SafaNastaliqUrdu\", \"SafaLocalNastaliq\", \"Noto Nastaliq Urdu\", \"Jameel Noori Nastaleeq\", Roboto, -apple-system, Arial, sans-serif !important; } " +
+            "[lang=\"ur\"], [lang^=\"ur-\"], [dir=\"rtl\"], .safa-urdu-text { " +
+            "line-height: 2.05 !important; }"
 
     /**
      * Injects permanent video/audio hiding stylesheet, blocks media playback,
@@ -129,6 +135,46 @@ object MediaBlockerScripts {
 
             var MEDIA_SELECTOR = 'img, video, source, audio, svg, object, embed, iframe, [style*="data:image/"]';
 
+            var URDU_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+            function tagUrduElements(root) {
+              try {
+                if (!root || !document.createTreeWalker || !window.NodeFilter) return;
+                var start = (root === document.documentElement && document.body) ? document.body : root;
+                if (start.nodeType === 1) {
+                  var rootTag = (start.tagName || '').toUpperCase();
+                  if (rootTag === 'SCRIPT' || rootTag === 'STYLE' || rootTag === 'NOSCRIPT' || rootTag === 'SVG') return;
+                }
+                var walker = document.createTreeWalker(
+                  start,
+                  NodeFilter.SHOW_TEXT,
+                  {
+                    acceptNode: function(n) {
+                      var p = n.parentElement;
+                      if (!p || !p.tagName) return NodeFilter.FILTER_REJECT;
+                      var t = p.tagName.toUpperCase();
+                      if (t === 'SCRIPT' || t === 'STYLE' || t === 'NOSCRIPT' || t === 'TITLE' || t === 'OPTION' || t === 'SVG') {
+                        return NodeFilter.FILTER_REJECT;
+                      }
+                      var v = n.nodeValue;
+                      if (!v || v.length === 0) return NodeFilter.FILTER_SKIP;
+                      return URDU_SCRIPT_RE.test(v) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+                    }
+                  },
+                  false
+                );
+                var node;
+                var tagged = 0;
+                while ((node = walker.nextNode()) && tagged < 4000) {
+                  var parent = node.parentElement;
+                  if (parent && parent.classList && !parent.classList.contains('safa-urdu-text')) {
+                    parent.classList.add('safa-urdu-text');
+                    tagged++;
+                  }
+                }
+              } catch (e) {}
+            }
+
             function cleanSubtree(root) {
               if (!root || root.nodeType !== 1) return;
               if (root.matches && root.matches(MEDIA_SELECTOR)) {
@@ -140,6 +186,7 @@ object MediaBlockerScripts {
                   stripMediaElement(nodes[i]);
                 }
               }
+              tagUrduElements(root);
             }
 
             var HIDE_TAB_LABELS = [
@@ -289,6 +336,8 @@ object MediaBlockerScripts {
                 ensureStyle();
                 if (!isAuthPage() && document.documentElement) {
                   cleanSubtree(document.documentElement);
+                } else if (document.body) {
+                  tagUrduElements(document.body);
                 }
                 hideSearchMediaTabs();
                 cleanPopups();
@@ -306,10 +355,14 @@ object MediaBlockerScripts {
               window.__safaCleaning = true;
               try {
                 ensureStyle();
+                var limit = Math.min(queue.length, 150);
                 if (!isAuthPage()) {
-                  var limit = Math.min(queue.length, 150);
                   for (var i = 0; i < limit; i++) {
                     cleanSubtree(queue[i]);
+                  }
+                } else {
+                  for (var j = 0; j < limit; j++) {
+                    tagUrduElements(queue[j]);
                   }
                 }
                 hideSearchMediaTabs();
@@ -428,6 +481,71 @@ object MediaBlockerScripts {
             });
           } catch (e) {
             return JSON.stringify({ title: '', url: '', dir: '', blocks: [] });
+          }
+        })();
+    """.trimIndent()
+
+    /**
+     * Loads the bundled Noto Nastaliq Urdu font directly from memory into document.fonts
+     * via FontFace(ArrayBuffer), which bypasses strict Content-Security-Policy (CSP)
+     * font-src rules on Facebook, Google, Wikipedia, and news sites.
+     */
+    fun buildUrduFontFaceLoaderJs(base64Font: String): String = """
+        (function() {
+          try {
+            if (window.__safaUrduFontState === 'loaded' || window.__safaUrduFontState === 'loading') return 'skip';
+            if (!document.fonts || typeof window.FontFace !== 'function') {
+              return 'retry';
+            }
+            window.__safaUrduFontState = 'loading';
+            var b64 = ${jsStringLiteral(base64Font)};
+            var binary = window.atob(b64);
+            var len = binary.length;
+            var bytes = new Uint8Array(len);
+            for (var i = 0; i < len; i++) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            var range = 'U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F';
+            var weights = ['400', '700'];
+            for (var w = 0; w < weights.length; w++) {
+              var face;
+              try {
+                face = new FontFace('SafaNastaliqUrdu', bytes.buffer, {
+                  weight: weights[w],
+                  style: 'normal',
+                  unicodeRange: range
+                });
+              } catch (e1) {
+                face = new FontFace('SafaNastaliqUrdu', bytes.buffer, {
+                  weight: weights[w],
+                  style: 'normal'
+                });
+              }
+              document.fonts.add(face);
+              if (typeof face.load === 'function') {
+                face.load().catch(function() {});
+              }
+            }
+            window.__safaUrduFontState = 'loaded';
+            return 'loaded';
+          } catch (e) {
+            try {
+              var sid = 'safa-urdu-data-font-style';
+              if (!document.getElementById(sid)) {
+                var st = document.createElement('style');
+                st.id = sid;
+                st.type = 'text/css';
+                st.appendChild(document.createTextNode(
+                  '@font-face { font-family: "SafaNastaliqUrdu"; src: url("data:font/ttf;base64,${base64Font}") format("truetype"); font-weight: 400; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }'
+                ));
+                (document.head || document.documentElement).appendChild(st);
+              }
+              window.__safaUrduFontState = 'loaded';
+              return 'fallback';
+            } catch (e2) {
+              window.__safaUrduFontState = 'error';
+              return 'error';
+            }
           }
         })();
     """.trimIndent()

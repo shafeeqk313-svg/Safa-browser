@@ -181,6 +181,11 @@ private fun SafaBrowserApp(
             null
         }
     }
+    val urduFontBase64 = remember(urduFontBytes) {
+        urduFontBytes?.let {
+            android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)
+        }
+    }
     val downloadController = remember(context, humanImageFilter) {
         SafaDownloadController(context.applicationContext, humanImageFilter)
     }
@@ -408,7 +413,8 @@ private fun SafaBrowserApp(
                     ),
                     humanImageFilter = humanImageFilter,
                     currentUserAgent = ua,
-                    urduFontBytesProvider = { urduFontBytes }
+                    urduFontBytesProvider = { urduFontBytes },
+                    urduFontBase64Provider = { urduFontBase64 }
                 )
 
                 webViewClient = client
