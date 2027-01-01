@@ -77,8 +77,13 @@ object MediaBlockerScripts {
                 try {
                   var imgSrc = (el.getAttribute('src') || '').trim();
                   var lowerSrc = imgSrc.toLowerCase();
-                  // Inline base64 photos bypass shouldInterceptRequest, so block large data:image/ URIs
-                  if (lowerSrc.indexOf('data:image/') === 0 && imgSrc.length > 512) {
+                  var isSafeSvg = lowerSrc.indexOf('data:image/svg+xml') === 0 &&
+                                  lowerSrc.length <= 16384 &&
+                                  lowerSrc.indexOf('<image') === -1 &&
+                                  lowerSrc.indexOf('%3cimage') === -1 &&
+                                  lowerSrc.indexOf('data:image/', 18) === -1;
+                  // Inline base64 raster photos bypass shouldInterceptRequest, so block large non-SVG data:image/ URIs
+                  if (lowerSrc.indexOf('data:image/') === 0 && imgSrc.length > 512 && !isSafeSvg) {
                     el.removeAttribute('src');
                     el.style.setProperty('display', 'none', 'important');
                   }
@@ -122,11 +127,18 @@ object MediaBlockerScripts {
                 } catch (e) {}
               }
 
-              // Block large inline CSS background-image data URIs that bypass network filtering
+              // Block large inline CSS background-image raster data URIs while keeping pure-vector SVG UI icons
               try {
                 if (el.style && el.style.backgroundImage) {
                   var bg = el.style.backgroundImage.toLowerCase();
-                  if (bg.indexOf('data:image/') !== -1 && bg.length > 512) {
+                  var isSafeBgSvg = bg.indexOf('data:image/svg+xml') !== -1 &&
+                                    bg.length <= 16384 &&
+                                    bg.indexOf('<image') === -1 &&
+                                    bg.indexOf('%3cimage') === -1 &&
+                                    bg.indexOf('data:image/png') === -1 &&
+                                    bg.indexOf('data:image/jpeg') === -1 &&
+                                    bg.indexOf('data:image/webp') === -1;
+                  if (bg.indexOf('data:image/') !== -1 && bg.length > 512 && !isSafeBgSvg) {
                     el.style.setProperty('background-image', 'none', 'important');
                   }
                 }

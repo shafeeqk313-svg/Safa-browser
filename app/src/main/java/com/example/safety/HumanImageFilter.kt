@@ -170,6 +170,19 @@ object HumanImageClassifier {
         return width in 1..maxIconDim && height in 1..maxIconDim
     }
 
+    /**
+     * Identifies static UI icon sheets/badges (Like, Comment, Share, toolbar icons) served
+     * from a site's immutable UI resource bundle (never applied to user-photo hosts).
+     */
+    fun isUiSpriteDimensions(width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0) return false
+        val minSide = minOf(width, height)
+        val maxSide = maxOf(width, height)
+        return (width <= 96 && height <= 96) ||
+            (minSide <= 256 && maxSide >= (minSide * 1.6f)) ||
+            (maxSide <= 512 && minSide <= 128)
+    }
+
     fun computeInSampleSize(width: Int, height: Int, maxDim: Int = MAX_SCAN_DIMENSION_PX): Int {
         if (width <= 0 || height <= 0 || maxDim <= 0) return 1
         var sampleSize = 1
@@ -279,15 +292,17 @@ class HumanImageFilter(context: Context) {
             return blockedResult()
         }
 
+        val isFbUiSpriteCandidate = SafaSafetyPolicy.isFacebookStaticUiResource(url)
+
         // Fast path: check cached verdict, safe bytes, and recent failure cooldown
         val cachedVerdict = verdictCache.get(url)
-        if (cachedVerdict == true) {
+        if (cachedVerdict == true && !isFbUiSpriteCandidate) {
             return blockedResult()
         }
         if (cachedVerdict == false) {
             val cachedImage = safeBytesCache.get(url)
             if (cachedImage != null) {
-                return allowedResult(cachedImage.mimeType, cachedImage.bytes)
+                return allowedResult(cachedImage.mimeType, cachedImage.bytes, requestHeaders)
             }
         }
         val lastFailMs = recentFailureCache.get(url)
@@ -295,11 +310,16 @@ class HumanImageFilter(context: Context) {
             return blockedResult()
         }
 
-        val acquired = try {
-            scanSemaphore.tryAcquire(SEMAPHORE_WAIT_MS, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
+        // Facebook static UI icon sprites (Like/Comment/Share) must never starve behind heavy feed-photo scans
+        val acquired = if (isFbUiSpriteCandidate) {
+            true
+        } else {
+            try {
+                scanSemaphore.tryAcquire(SEMAPHORE_WAIT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
         }
         if (!acquired) {
             return blockedResult()
@@ -330,7 +350,7 @@ class HumanImageFilter(context: Context) {
                 verdictCache.put(url, !safe)
                 return if (safe) {
                     cacheSafeIfEligible(url, mimeType, bytes)
-                    allowedResult(mimeType, bytes)
+                    allowedResult(mimeType, bytes, requestHeaders)
                 } else {
                     blockedResult()
                 }
@@ -340,7 +360,7 @@ class HumanImageFilter(context: Context) {
             if (mimeType == "image/x-icon" || mimeType == "image/vnd.microsoft.icon") {
                 verdictCache.put(url, false)
                 cacheSafeIfEligible(url, mimeType, bytes)
-                return allowedResult(mimeType, bytes)
+                return allowedResult(mimeType, bytes, requestHeaders)
             }
 
             // Fail-closed for any non-image payload
@@ -364,7 +384,18 @@ class HumanImageFilter(context: Context) {
             if (HumanImageClassifier.isTinyIcon(width, height)) {
                 verdictCache.put(url, false)
                 cacheSafeIfEligible(url, mimeType, bytes)
-                return allowedResult(mimeType, bytes)
+                return allowedResult(mimeType, bytes, requestHeaders)
+            }
+
+            // Allow Facebook's static UI icon sprites (Like/Comment/Share/toolbar monochrome sprites)
+            // strictly from static.*.fbcdn.net/rsrc.php/ so icon sheets aren't blocked by hand/thumb labels
+            if (isFbUiSpriteCandidate &&
+                (mimeType == "image/png" || mimeType == "image/webp" || mimeType == "image/gif") &&
+                HumanImageClassifier.isUiSpriteDimensions(width, height)
+            ) {
+                verdictCache.put(url, false)
+                cacheSafeIfEligible(url, mimeType, bytes)
+                return allowedResult(mimeType, bytes, requestHeaders)
             }
 
             // Step 2: Decode downsampled bitmap for fast, low-memory ML Kit screening
@@ -374,6 +405,19 @@ class HumanImageFilter(context: Context) {
             }
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
                 ?: return blockedResult()
+
+            // For non-strip transparent PNG/WebP icon sheets on static.*.fbcdn.net/rsrc.php/,
+            // still allow if they carry alpha transparency and compact sprite dimensions
+            val isTransparentFbSprite = isFbUiSpriteCandidate &&
+                (mimeType == "image/png" || mimeType == "image/webp") &&
+                maxOf(width, height) <= 1024 &&
+                bitmap.hasAlpha()
+            if (isTransparentFbSprite) {
+                bitmap.recycle()
+                verdictCache.put(url, false)
+                cacheSafeIfEligible(url, mimeType, bytes)
+                return allowedResult(mimeType, bytes, requestHeaders)
+            }
 
             val containsHuman = try {
                 scanBitmapForHuman(bitmap)
@@ -392,13 +436,15 @@ class HumanImageFilter(context: Context) {
             }
 
             cacheSafeIfEligible(url, mimeType, bytes)
-            return allowedResult(mimeType, bytes)
+            return allowedResult(mimeType, bytes, requestHeaders)
         } catch (_: OutOfMemoryError) {
             return blockedResult()
         } catch (_: Exception) {
             return blockedResult()
         } finally {
-            scanSemaphore.release()
+            if (!isFbUiSpriteCandidate) {
+                scanSemaphore.release()
+            }
         }
     }
 
@@ -687,11 +733,26 @@ class HumanImageFilter(context: Context) {
         }
     }
 
-    private fun allowedResult(mimeType: String, bytes: ByteArray): FilterResult {
-        val headers = mapOf(
-            "Cache-Control" to "public, max-age=3600",
-            "X-Safa-Image-Filter" to "verified-safe"
-        )
+    private fun allowedResult(
+        mimeType: String,
+        bytes: ByteArray,
+        requestHeaders: Map<String, String> = emptyMap()
+    ): FilterResult {
+        val origin = requestHeaders.entries
+            .firstOrNull { it.key.equals("Origin", ignoreCase = true) }
+            ?.value
+            ?.takeIf { it.isNotBlank() && it != "null" }
+        val headers = buildMap {
+            put("Cache-Control", "public, max-age=3600")
+            put("X-Safa-Image-Filter", "verified-safe")
+            // Include CORS headers so CSS mask-image / cross-origin UI sprites (e.g. Facebook Like/Comment/Share icons) render properly
+            put("Access-Control-Allow-Origin", origin ?: "*")
+            if (origin != null) {
+                put("Vary", "Origin")
+                put("Access-Control-Allow-Credentials", "true")
+            }
+            put("Timing-Allow-Origin", "*")
+        }
         return FilterResult(
             response = WebResourceResponse(
                 mimeType,

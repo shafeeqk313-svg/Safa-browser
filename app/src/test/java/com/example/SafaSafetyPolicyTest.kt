@@ -432,4 +432,36 @@ class SafaSafetyPolicyTest {
         assertTrue(MediaBlockerScripts.INJECT_MEDIA_BLOCKER_JS.contains("tagUrduElements"))
         assertTrue(MediaBlockerScripts.INJECT_MEDIA_BLOCKER_JS.contains("[dir=\\\"auto\\\"]"))
     }
+
+    @Test
+    fun allowsFacebookUiSpritesAndVectorSvgIconsWithoutWeakeningPhotoBlocking() {
+        // Static UI bundle on static.*.fbcdn.net/rsrc.php/ matched for fast sprite handling
+        assertTrue(SafaSafetyPolicy.isFacebookStaticUiResource("https://static.xx.fbcdn.net/rsrc.php/v4/yA/r/icons.png"))
+        assertTrue(SafaSafetyPolicy.isFacebookStaticUiResource("https://static.fbcdn.net/rsrc.php/v3/yB/r/sprite.webp"))
+        // Real user photo/video hosts strictly NEVER match
+        assertFalse(SafaSafetyPolicy.isFacebookStaticUiResource("https://scontent.flhe3-1.fna.fbcdn.net/v/t39.30808-6/123.jpg"))
+        assertFalse(SafaSafetyPolicy.isFacebookStaticUiResource("https://video.xx.fbcdn.net/rsrc.php/clip.mp4"))
+        assertFalse(SafaSafetyPolicy.isFacebookStaticUiResource("https://lookaside.fbsbx.com/lookasidecrawler/media/"))
+
+        // Sprite dimensions recognized cleanly; full-frame photos rejected
+        assertTrue(HumanImageClassifier.isUiSpriteDimensions(24, 800))
+        assertTrue(HumanImageClassifier.isUiSpriteDimensions(48, 48))
+        assertTrue(HumanImageClassifier.isUiSpriteDimensions(120, 420))
+        assertFalse(HumanImageClassifier.isUiSpriteDimensions(640, 480))
+        assertFalse(HumanImageClassifier.isUiSpriteDimensions(1200, 900))
+
+        // Pure vector SVG data URIs allowed; embedded raster images & large PNG data URIs stay blocked
+        val safeSvgIcon = "data:image/svg+xml;charset=utf-8," +
+            "%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%3E" +
+            "%3Cpath%20d%3D'" + "M1,1".repeat(150) + "'%2F%3E%3C%2Fsvg%3E"
+        assertTrue(safeSvgIcon.length > SafaSafetyPolicy.MAX_INLINE_DATA_IMAGE_LENGTH)
+        assertTrue(SafaSafetyPolicy.isSafeInlineSvgDataUri(safeSvgIcon))
+        assertFalse(SafaSafetyPolicy.shouldBlockRequest(safeSvgIcon))
+
+        val unsafeSvgWithPhoto = "data:image/svg+xml;utf8,<svg><image href='https://evil.test/face.jpg'/></svg>"
+        assertFalse(SafaSafetyPolicy.isSafeInlineSvgDataUri(unsafeSvgWithPhoto))
+        val unsafeNestedRaster = "data:image/svg+xml;utf8,<svg><image href='data:image/png;base64,AAAA'/></svg>"
+        assertFalse(SafaSafetyPolicy.isSafeInlineSvgDataUri(unsafeNestedRaster))
+        assertTrue(SafaSafetyPolicy.shouldBlockRequest("data:image/png;base64," + "A".repeat(600)))
+    }
 }

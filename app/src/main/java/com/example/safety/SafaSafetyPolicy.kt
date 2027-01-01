@@ -21,6 +21,7 @@ object SafaSafetyPolicy {
     const val INTERNAL_HOME_LINK = "safa://home"
     const val INTERNAL_BACK_LINK = "safa://back"
     const val MAX_INLINE_DATA_IMAGE_LENGTH = 512
+    const val MAX_INLINE_SVG_DATA_URI_LENGTH = 16_384
 
     /**
      * Request headers sent on every navigation to enforce English & Urdu ONLY.
@@ -223,6 +224,41 @@ object SafaSafetyPolicy {
     }
 
     /**
+     * Allows pure vector SVG icons (e.g. Like/Comment/Share UI icons) encoded as inline
+     * data:image/svg+xml URIs while strictly rejecting any embedded raster photos.
+     */
+    fun isSafeInlineSvgDataUri(rawUrl: String): Boolean {
+        val lower = rawUrl.trim().lowercase(Locale.ROOT)
+        if (!lower.startsWith("data:image/svg+xml") || lower.length > MAX_INLINE_SVG_DATA_URI_LENGTH) {
+            return false
+        }
+        val payload = lower.substringAfter(',', "")
+        if (payload.isEmpty()) return false
+        return !payload.contains("<image") &&
+            !payload.contains("%3cimage") &&
+            !payload.contains("data:image/") &&
+            !payload.contains("data%3aimage")
+    }
+
+    /**
+     * Matches Facebook's immutable static UI asset bundle (icons, sprites, buttons) on
+     * static.*.fbcdn.net/rsrc.php/ — never user-uploaded photos (scontent.*, external.*, lookaside.*).
+     */
+    fun isFacebookStaticUiResource(rawUrl: String): Boolean {
+        val lower = rawUrl.trim().lowercase(Locale.ROOT)
+        val host = extractHost(lower) ?: return false
+        val isStaticFbHost = host == "static.fbcdn.net" ||
+            (host.startsWith("static.") && host.endsWith(".fbcdn.net"))
+        if (!isStaticFbHost) return false
+        val path = try {
+            URI(lower).path ?: lower.substringBefore('?').substringBefore('#')
+        } catch (_: Exception) {
+            lower.substringBefore('?').substringBefore('#')
+        }
+        return path.startsWith("/rsrc.php/")
+    }
+
+    /**
      * Evaluates whether a network request MUST be permanently blocked with an empty response.
      * Permanently blocks visual/video social domains, video/audio CDNs, video/audio extensions,
      * video/audio data URIs, large inline data:image/ URIs, media search tabs, and video/audio Accept headers.
@@ -254,11 +290,15 @@ object SafaSafetyPolicy {
             }
         }
 
-        // Permanently block inline video/audio data URIs and large unscreened data:image/ URIs
+        // Permanently block inline video/audio data URIs and large unscreened raster data:image/ URIs
+        // while allowing safe pure-vector inline SVG UI icons (no embedded raster images).
         if (lower.startsWith("data:video/") || lower.startsWith("data:audio/")) {
             return true
         }
-        if (lower.startsWith("data:image/") && lower.length > MAX_INLINE_DATA_IMAGE_LENGTH) {
+        if (lower.startsWith("data:image/") &&
+            lower.length > MAX_INLINE_DATA_IMAGE_LENGTH &&
+            !isSafeInlineSvgDataUri(lower)
+        ) {
             return true
         }
 
